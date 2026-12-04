@@ -78,7 +78,6 @@ impl Renderer {
 
     fn parade(&self, f: &mut Frame, game: &Game, alpha: f32, camera: i64, exact: i64) {
         let ticks = game.ticks;
-        let scroll = exact.div_euclid(SUB);
         let tarmac = rgb(34, 32, 40);
         f.rect(0, ROAD_TOP, W, CROWD_TOP - ROAD_TOP, tarmac);
         f.rect(0, ROAD_TOP, W, 1, rgb(80, 76, 90));
