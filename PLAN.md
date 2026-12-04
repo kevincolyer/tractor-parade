@@ -212,3 +212,33 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
   to a tractor in front (**no trailers on their own**). The parade is now 100 outfits.
 - Further play-test: more green tractors (two paint jobs in five, with yellow wheels); cab
   roofs can now be jumped up through, so the overhang no longer blocks a climb from behind.
+- Verdict at the end of 2026-12-04: "this is looking fab". Paused here for the night.
+
+---
+
+## 7. Where to pick up
+
+Stages 0–3 are done and play-tested. **Next: stage 4, hazards and setbacks** (wait for the
+user's go-ahead).
+
+- Hazards are listed in §1. Tiny, you can drive under the whole parade untroubled, so some
+  hazards must be at road level (suggested to the user, who has not objected or confirmed).
+- Setbacks drop an upgrade and slide you back; upgrades arrive in stage 5, so stage 4 starts
+  with the slide back.
+- Still to come: the lit combine at the front, the finish at the farm entrance and the clock
+  (stage 6), and sound (stage 8; `sound.rs`, `music.rs`, `particles.rs`, `glow.rs` and
+  `records.rs` are in `src/` but not wired in, hence the unused-dependency warnings).
+- The route order of the scenery is invented. The user may add more scenery later.
+- Not yet confirmed: gamepad.
+
+### How the picture is built (`video.rs`)
+
+Back (sky, stars), middle (houses and far crowd), front (road, vehicles, player), two near
+layers (our crowd), and a road-line marker. The sliding ones move by whole screen pixels;
+keep any new scrolling thing on such a layer, at a speed that gives even steps at 5×, and
+take patterns and timing from world positions, never screen columns.
+
+### Useful commands
+
+- `cargo run --release`, `cargo test`
+- `tractor-parade --shot TICKS out.ppm [right@A-B] [fire@A-B]`
