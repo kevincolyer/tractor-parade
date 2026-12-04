@@ -2,7 +2,7 @@
 //! exhaust and decorations. Everything moves.
 
 use crate::palette::{self, PAINT, Ramp};
-use crate::vehicles::{KINDS, Entry, Kind, Material, Prop, Wheel};
+use crate::vehicles::{Entry, HITCH, KINDS, Kind, Material, Prop, Wheel};
 use crate::video::{Frame, Rgb, WIDTH, rgb};
 
 pub const BULBS: [Rgb; 5] = [
@@ -186,6 +186,12 @@ pub fn vehicle(f: &mut Frame, e: &Entry, left: i32, ground: i32, ticks: u64) {
     for x in left + 2..left + kind.length - 2 {
         f.blend(x, ground, 0, 0.5);
         f.blend(x, ground + 1, 0, 0.3);
+    }
+    if kind.towed {
+        // The drawbar, reaching under the back of the tractor ahead.
+        let from = left + kind.length - 2;
+        f.rect(from, ground - 19 + shake, HITCH + 18, 2, rgb(150, 150, 170));
+        f.rect(from, ground - 17 + shake, HITCH + 18, 1, rgb(70, 70, 90));
     }
     let paint = PAINT[e.paint];
     for p in kind.parts {

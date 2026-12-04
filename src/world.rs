@@ -14,8 +14,8 @@ pub const TINY_H: i64 = 13;
 
 /// Speed along the parade, each way.
 const DRIVE: i64 = SUB;
-/// Take-off speed and gravity: a jump of about 36 pixels lasting 48 ticks.
-const JUMP: i64 = SUB * 3;
+/// Take-off speed and gravity: a jump of about 45 pixels lasting 54 ticks.
+const JUMP: i64 = SUB * 27 / 8;
 const GRAVITY: i64 = SUB / 8;
 const FASTEST_FALL: i64 = SUB * 4;
 /// Letting go of jump early cuts the rise to this speed.
@@ -24,6 +24,9 @@ const CUT: i64 = SUB;
 const STEP: i64 = 6;
 /// Ticks after driving off an edge in which a jump still works.
 const GRACE: u32 = 6;
+/// A landing faster than this bounces, keeping this much of the speed.
+const BOUNCE_FROM: i64 = SUB * 2;
+const BOUNCE_KEEPS: (i64, i64) = (2, 5);
 /// Ticks a jump pressed just before landing is remembered.
 const BUFFER: u32 = 6;
 
@@ -102,7 +105,11 @@ impl World {
         self.drive(drive);
         self.fall();
 
+        // A bounce counts as being on the ground, so a jump still works.
         self.grounded = self.rise <= 0 && self.standing();
+        if self.rise > 0 && self.standing() {
+            self.airborne_for = 0;
+        }
         if self.grounded {
             self.rise = 0;
             self.airborne_for = 0;
@@ -152,7 +159,12 @@ impl World {
                 } else {
                     self.at.y.div_euclid(SUB) * SUB
                 };
-                self.rise = 0;
+                // The tyres give a hard landing a bounce.
+                self.rise = if step < 0 && self.rise < -BOUNCE_FROM {
+                    -self.rise * BOUNCE_KEEPS.0 / BOUNCE_KEEPS.1
+                } else {
+                    0
+                };
                 return;
             }
             self.at.y = to;
@@ -206,7 +218,7 @@ mod tests {
     }
 
     #[test]
-    fn a_full_jump_is_about_36_pixels_and_a_tap_is_less() {
+    fn a_full_jump_is_about_45_pixels_and_a_tap_is_less() {
         let peak = |held: u32| {
             let mut w = single(0);
             put(&mut w, -50, 0);
@@ -218,8 +230,24 @@ mod tests {
             assert!(w.grounded && w.at.y == 0);
             top
         };
-        assert!((33..=37).contains(&peak(60)), "{}", peak(60));
-        assert!(peak(2) < 12, "{}", peak(2));
+        assert!((42..=46).contains(&peak(60)), "{}", peak(60));
+        assert!(peak(2) < 14, "{}", peak(2));
+    }
+
+    #[test]
+    fn a_hard_landing_bounces_once_and_settles() {
+        let mut w = single(0);
+        put(&mut w, -50, 40);
+        let heights: Vec<i64> = (0..90)
+            .map(|_| {
+                w.tick(IDLE);
+                w.at.y
+            })
+            .collect();
+        let landed = heights.iter().position(|&y| y == 0).unwrap();
+        let rebound = heights[landed..].iter().max().unwrap() / SUB;
+        assert!((2..=8).contains(&rebound), "{rebound}");
+        assert!(w.grounded && w.at.y == 0);
     }
 
     #[test]

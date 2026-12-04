@@ -207,3 +207,6 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
   pass behind them. Drive speed 1 px a tick. Checked by tests and headless shots; not yet
   play-tested. Open point: tiny, you can drive under the whole parade untroubled, so stage 4
   hazards need to reach underneath.
+- Play-test of stage 3: "all is good". Changed: bouncier jumps (about 45 px, with a small
+  rebound on hard landings); chimney smoke blows left like exhaust; every trailer is hitched
+  to a tractor in front (**no trailers on their own**). The parade is now 100 outfits.

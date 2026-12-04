@@ -110,7 +110,7 @@ fn chimney(f: &mut Frame, x: i32, y: i32, ticks: u64) {
         let age = ((ticks / 3 + puff * 12 + y.unsigned_abs() as u64 * 5) % 48) as i32;
         let shade = 70 - age as u8;
         let size = 1 + age / 16;
-        r(f, x + 1 + age / 3, y - 5 - age / 3, size, size, rgb(shade, shade, shade + 20));
+        r(f, x + 1 - age / 3, y - 5 - age / 3, size, size, rgb(shade, shade, shade + 20));
     }
 }
 

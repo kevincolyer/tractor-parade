@@ -48,6 +48,8 @@ pub struct Kind {
     /// Where the exhaust pipe ends, and the beacon sits.
     pub exhaust: Option<(i32, i32)>,
     pub beacon: Option<(i32, i32)>,
+    /// A trailer, which has no engine and must have a tractor ahead of it.
+    pub towed: bool,
 }
 
 const fn part(x: i32, low: i32, w: i32, high: i32, material: Material) -> Part {
@@ -74,6 +76,7 @@ const CLASSIC: Kind = Kind {
     props: &[],
     exhaust: Some((44, 48)),
     beacon: Some((20, 60)),
+    towed: false,
 };
 
 /// A big modern tractor, high off the road.
@@ -91,6 +94,7 @@ const GIANT: Kind = Kind {
     props: &[],
     exhaust: Some((48, 64)),
     beacon: Some((28, 75)),
+    towed: false,
 };
 
 /// A flat trailer carrying Santa and a tree.
@@ -106,6 +110,7 @@ const SANTA_TRAILER: Kind = Kind {
     props: &[(Prop::Santa, 26, 24), (Prop::Tree, 52, 24)],
     exhaust: None,
     beacon: None,
+    towed: true,
 };
 
 /// A trailer stacked with bales, with inflatables on top.
@@ -124,6 +129,7 @@ const BALE_TRAILER: Kind = Kind {
     props: &[(Prop::Snowman, 24, 45), (Prop::Reindeer, 46, 45)],
     exhaust: None,
     beacon: None,
+    towed: true,
 };
 
 /// A loader with its arm up, holding a tree aloft.
@@ -141,9 +147,15 @@ const LOADER: Kind = Kind {
     props: &[(Prop::Tree, 69, 30)],
     exhaust: Some((36, 38)),
     beacon: Some((18, 51)),
+    towed: false,
 };
 
 pub const KINDS: [&Kind; 5] = [&CLASSIC, &GIANT, &SANTA_TRAILER, &BALE_TRAILER, &LOADER];
+
+/// The kinds that can pull a trailer: the classic and the big tractor.
+const TRACTORS: [usize; 2] = [0, 1];
+/// The space between a trailer's drawbar and the tractor pulling it.
+pub const HITCH: i32 = 2;
 
 /// A vehicle's place in the parade.
 #[derive(Clone, Copy, Debug)]
@@ -160,15 +172,24 @@ pub struct Parade {
 }
 
 impl Parade {
+    /// A parade of `count` outfits: lone machines, and tractors with trailers.
     pub fn new(seed: u64, count: usize) -> Self {
         let mut rng = Rng::new(seed);
         let mut x = 0;
-        let mut entries = Vec::with_capacity(count);
+        let mut entries: Vec<Entry> = Vec::new();
         for i in 0..count {
             // Every kind turns up early; after that, any may follow.
             let kind = if i < KINDS.len() { i } else { rng.below(KINDS.len() as u32) as usize };
-            entries.push(Entry { x, kind, paint: rng.below(5) as usize });
-            x += i64::from(KINDS[kind].length + 14 + rng.below(30) as i32);
+            let paint = rng.below(5) as usize;
+            entries.push(Entry { x, kind, paint });
+            x += i64::from(KINDS[kind].length);
+            if KINDS[kind].towed {
+                let tractor = TRACTORS[rng.below(TRACTORS.len() as u32) as usize];
+                x += i64::from(HITCH);
+                entries.push(Entry { x, kind: tractor, paint: rng.below(5) as usize });
+                x += i64::from(KINDS[tractor].length);
+            }
+            x += i64::from(14 + rng.below(30) as i32);
         }
         Self { entries, length: x }
     }
@@ -186,6 +207,20 @@ mod tests {
             }
             for w in k.wheels {
                 assert!(w.x - w.r >= 0 && w.x + w.r <= k.length, "{w:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_trailer_has_a_tractor_hitched_in_front() {
+        for seed in 1..20 {
+            let p = Parade::new(seed, 100);
+            for (i, e) in p.entries.iter().enumerate() {
+                if KINDS[e.kind].towed {
+                    let ahead = p.entries[i + 1];
+                    assert!(TRACTORS.contains(&ahead.kind));
+                    assert_eq!(ahead.x, e.x + i64::from(KINDS[e.kind].length + HITCH));
+                }
             }
         }
     }
