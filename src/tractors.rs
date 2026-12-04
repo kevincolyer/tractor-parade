@@ -1,0 +1,210 @@
+//! Drawing the parade: paintwork, turning wheels, fairy lights, beacons,
+//! exhaust and decorations. Everything moves.
+
+use crate::palette::{self, PAINT, Ramp};
+use crate::vehicles::{KINDS, Entry, Kind, Material, Prop, Wheel};
+use crate::video::{Frame, Rgb, WIDTH, rgb};
+
+pub const BULBS: [Rgb; 5] = [
+    rgb(255, 80, 80),
+    rgb(90, 255, 120),
+    rgb(90, 170, 255),
+    rgb(255, 220, 80),
+    rgb(255, 110, 230),
+];
+
+/// A fairy light with a soft halo. `n` is its place along the string.
+pub fn bulb(f: &mut Frame, x: i32, y: i32, n: i32, ticks: u64) {
+    let colour = BULBS[n.rem_euclid(5) as usize];
+    // A bright wave runs along each string.
+    let bright = (n as i64 - (ticks / 8) as i64).rem_euclid(4) == 0;
+    f.put(x, y, if bright { palette::lerp(colour, 0xFFFFFF, 0.55) } else { palette::scale(colour, 0.75) });
+    let halo = palette::scale(colour, if bright { 0.35 } else { 0.14 });
+    for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+        f.add(x + dx, y + dy, halo);
+    }
+}
+
+fn body(f: &mut Frame, x: i32, y: i32, w: i32, h: i32, ramp: Ramp) {
+    for row in 0..h {
+        let colour = palette::lerp(ramp.top, ramp.bottom, row as f32 / (h - 1).max(1) as f32);
+        f.rect(x, y + row, w, 1, colour);
+    }
+    f.rect(x, y, w, 1, palette::lerp(ramp.top, 0xFFFFFF, 0.35));
+    f.rect(x, y + h - 1, w, 1, palette::scale(ramp.bottom, 0.6));
+}
+
+/// `turned` is how far the road has gone by, which turns the wheel.
+fn wheel(f: &mut Frame, cx: i32, ground: i32, w: Wheel, turned: i64) {
+    let (cy, r) = (ground - w.r, w.r);
+    let angle = (turned.rem_euclid(100_000) as f32) / w.r as f32;
+    let hub = r * r * 3 / 8;
+    for y in -r..=r {
+        for x in -r..=r {
+            let d = x * x + y * y;
+            if d > r * r + r / 2 {
+                continue;
+            }
+            // Which eighth of the turning wheel this pixel is in.
+            let a = ((y as f32).atan2(x as f32) - angle).rem_euclid(std::f32::consts::TAU);
+            let sector = (a / std::f32::consts::FRAC_PI_4) as i32;
+            let colour = if d > hub {
+                if sector % 2 == 0 && d > r * r * 5 / 8 { rgb(44, 42, 50) } else { rgb(16, 15, 20) }
+            } else if d <= 2 {
+                rgb(80, 70, 60)
+            } else if sector % 4 == 0 {
+                rgb(130, 110, 70)
+            } else {
+                rgb(215, 195, 130)
+            };
+            f.put(cx + x, cy + y, colour);
+        }
+    }
+}
+
+/// A figure or decoration standing on `(x, y)`.
+fn prop(f: &mut Frame, kind: Prop, x: i32, y: i32, ticks: u64, seed: i32) {
+    let beat = ((ticks / 20) as i32 + seed) % 2;
+    let red = rgb(220, 30, 50);
+    let white = rgb(240, 240, 250);
+    let skin = rgb(240, 180, 140);
+    match kind {
+        Prop::Santa => {
+            f.rect(x - 5, y - 11, 11, 11, red);
+            f.rect(x - 5, y - 6, 11, 2, rgb(20, 16, 20));
+            f.rect(x - 3, y - 17, 7, 6, skin);
+            f.rect(x - 3, y - 13, 7, 4, white);
+            f.rect(x - 4, y - 19, 8, 3, red);
+            f.rect(x + 4, y - 19 + beat, 2, 2, white);
+            // The waving arm.
+            f.rect(x + 6, y - 12 - beat * 4, 2, 6, red);
+            f.rect(x + 6, y - 14 - beat * 4, 2, 2, white);
+        }
+        Prop::Tree => {
+            f.rect(x - 1, y - 3, 3, 3, rgb(100, 60, 30));
+            for row in 0..16 {
+                let half = 1 + row % 6 / 2 + row / 3;
+                f.rect(x - half, y - 19 + row, half * 2 + 1, 1, rgb(20, 110 - row as u8 * 2, 60));
+            }
+            for n in 0..6 {
+                bulb(f, x + (n * 5 % 9) - 4, y - 15 + n * 2, n + seed, ticks);
+            }
+            f.put(x, y - 20, rgb(255, 240, 140));
+            for (dx, dy) in [(1, 0), (-1, 0), (0, -1), (0, 1)] {
+                f.add(x + dx, y - 20 + dy, if beat == 0 { rgb(120, 100, 30) } else { rgb(60, 50, 10) });
+            }
+        }
+        Prop::Reindeer => {
+            let nod = beat;
+            let brown = rgb(150, 95, 55);
+            f.rect(x - 7, y - 9, 11, 5, brown);
+            for leg in [-7, -4, 0, 3] {
+                f.rect(x + leg, y - 4, 1, 4, brown);
+            }
+            f.rect(x + 3, y - 13 + nod, 3, 6, brown);
+            f.rect(x + 3, y - 15 + nod, 6, 4, brown);
+            for (dx, dy) in [(3, -17), (2, -19), (5, -17), (6, -19), (4, -18)] {
+                f.put(x + dx, y + dy + nod, rgb(220, 190, 140));
+            }
+            f.put(x + 9, y - 13 + nod, rgb(255, 40, 40));
+            f.add(x + 10, y - 13 + nod, rgb(110, 0, 0));
+        }
+        Prop::Snowman => {
+            let sway = beat;
+            f.rect(x - 5, y - 9, 11, 9, white);
+            f.rect(x - 3 + sway, y - 16, 7, 7, white);
+            f.rect(x - 4 + sway, y - 17, 9, 2, rgb(30, 26, 36));
+            f.rect(x - 2 + sway, y - 20, 5, 3, rgb(30, 26, 36));
+            f.put(x - 1 + sway, y - 13, rgb(20, 20, 30));
+            f.put(x + 2 + sway, y - 13, rgb(20, 20, 30));
+            f.rect(x + 1 + sway, y - 12, 3, 1, rgb(255, 140, 30));
+            f.rect(x - 4, y - 10, 9, 2, red);
+        }
+    }
+}
+
+/// Draw one vehicle with its back at screen column `left`.
+pub fn vehicle(f: &mut Frame, e: &Entry, left: i32, ground: i32, turned: i64, ticks: u64) {
+    let kind: &Kind = KINDS[e.kind];
+    if left > WIDTH as i32 + 8 || left + kind.length < -8 {
+        return;
+    }
+    let seed = e.x as i32;
+    // The engine's shudder moves the body, but not the wheels.
+    let shake = i32::from((ticks + e.x as u64) % 22 < 4);
+    // A shadow on the road.
+    for x in left + 2..left + kind.length - 2 {
+        f.blend(x, ground, 0, 0.5);
+        f.blend(x, ground + 1, 0, 0.3);
+    }
+    let paint = PAINT[e.paint];
+    for p in kind.parts {
+        let (x, y) = (left + p.x, ground - p.high + shake);
+        let h = p.high - p.low;
+        match p.material {
+            Material::Paint => body(f, x, y, p.w, h, paint),
+            Material::Metal => body(f, x, y, p.w, h, PAINT[4]),
+            Material::Glass => {
+                f.rect(x, y, p.w, h, rgb(60, 90, 130));
+                // The driver, lit from the dash, in a Santa hat.
+                f.rect(x + p.w / 2 - 3, y + h - 7, 8, 7, rgb(40, 40, 70));
+                f.rect(x + p.w / 2 - 2, y + h - 12, 5, 5, rgb(230, 170, 130));
+                f.rect(x + p.w / 2 - 3, y + h - 14, 6, 2, rgb(220, 30, 50));
+                f.put(x + p.w / 2 - 4, y + h - 13 + shake, rgb(240, 240, 250));
+                for n in 0..h.min(p.w) {
+                    f.blend(x + n, y + h - 1 - n, 0xFFFFFF, 0.18);
+                }
+            }
+            Material::Wood => {
+                f.rect(x, y, p.w, h, rgb(110, 70, 44));
+                f.rect(x, y, p.w, 1, rgb(170, 120, 70));
+            }
+            Material::Bale => {
+                f.rect(x, y, p.w, h, rgb(180, 140, 50));
+                f.rect(x, y, p.w, 1, rgb(240, 205, 100));
+                f.rect(x, y + h - 1, p.w, 1, rgb(110, 80, 30));
+                for n in (3..p.w).step_by(7) {
+                    f.rect(x + n, y + 1, 1, h - 2, rgb(130, 90, 36));
+                }
+            }
+        }
+    }
+    for &w in kind.wheels {
+        wheel(f, left + w.x, ground, w, turned);
+    }
+    for (i, &(what, x, low)) in kind.props.iter().enumerate() {
+        prop(f, what, left + x, ground - low + shake, ticks, seed + i as i32);
+    }
+    // Fairy lights along the top and bottom of the paint and the bed.
+    for p in kind.parts.iter().filter(|p| matches!(p.material, Material::Paint | Material::Wood)) {
+        for n in 0..p.w / 5 + 1 {
+            let x = left + p.x + (n * 5).min(p.w - 1);
+            bulb(f, x, ground - p.high + shake - 1, n + seed, ticks);
+        }
+    }
+    if let Some((x, y)) = kind.beacon {
+        let (x, y) = (left + x, ground - y + shake);
+        f.rect(x - 1, y - 1, 3, 2, rgb(255, 150, 0));
+        // A turning amber lamp sweeps a beam to each side in turn.
+        let turn = (ticks + e.x as u64) % 40;
+        if turn % 20 < 8 {
+            let side = if turn < 20 { 1 } else { -1 };
+            for n in 2..12 {
+                f.add(x + side * n, y - 1, palette::scale(rgb(255, 160, 0), 0.6 - n as f32 * 0.045));
+            }
+        }
+    }
+    if let Some((x, y)) = kind.exhaust {
+        let (x, y) = (left + x, ground - y);
+        f.rect(x, y, 2, 14, rgb(70, 70, 84));
+        for puff in 0..3 {
+            let age = ((ticks + puff * 16 + e.x as u64) % 48) as i32;
+            let size = 2 + age / 12;
+            for dy in 0..size {
+                for dx in 0..size {
+                    f.blend(x - age / 3 + dx, y - 3 - age / 3 + dy, rgb(150, 150, 170), 0.4 - age as f32 / 130.0);
+                }
+            }
+        }
+    }
+}

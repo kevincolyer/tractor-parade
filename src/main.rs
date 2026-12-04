@@ -1,13 +1,17 @@
 //! Tractor Parade: a night-time dash to the front of the Christmas tractor parade.
 
 mod clock;
+mod crowd;
 mod font;
 mod game;
 mod input;
 mod palette;
 mod render;
 mod rng;
+mod scenery;
 mod shot;
+mod tractors;
+mod vehicles;
 mod video;
 
 use std::num::NonZeroU32;

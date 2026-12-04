@@ -1,10 +1,13 @@
-//! Drawing the three bands: the scanner, the parade and the crowd. The shapes
-//! here are placeholders to judge layout and motion by.
+//! Drawing the three bands: the scanner, the parade and the crowd.
 
+use crate::crowd;
 use crate::font::Font;
 use crate::game::Game;
-use crate::palette::{self, AMBER, PAINT, SKY, WHITE};
-use crate::video::{Frame, HEIGHT, Rgb, SUB, WIDTH, rgb};
+use crate::palette::{self, AMBER, SKY, WHITE};
+use crate::scenery;
+use crate::tractors;
+use crate::vehicles::Parade;
+use crate::video::{Frame, HEIGHT, SUB, WIDTH, rgb};
 
 const W: i32 = WIDTH as i32;
 const H: i32 = HEIGHT as i32;
@@ -15,6 +18,7 @@ const ROAD_TOP: i32 = CROWD_TOP - 14;
 
 pub struct Renderer {
     font: Font,
+    parade: Parade,
 }
 
 /// A cheap fixed scatter, for stars and variety.
@@ -33,7 +37,7 @@ fn visible(offset: i64, spacing: i64) -> impl Iterator<Item = (i32, i64)> {
 
 impl Renderer {
     pub fn new() -> Self {
-        Self { font: Font::new() }
+        Self { font: Font::new(), parade: Parade::new(1987, 100) }
     }
 
     pub fn draw(&mut self, game: &Game, frame: &mut Frame, alpha: f32) {
@@ -42,10 +46,16 @@ impl Renderer {
         frame.clear_layers();
         self.sky(frame, game.ticks);
         // Two fifths of the parade's pace: a screen pixel a tick at 5×.
-        self.scenery(frame, exact * 2 / 5);
-        self.parade(frame, scroll);
+        let along = exact * 2 / 5;
+        frame.shift = along.rem_euclid(SUB);
+        scenery::draw(frame, along.div_euclid(SUB), game.ticks);
+        self.parade(frame, scroll, game.ticks);
         self.crowd(frame, scroll, game.ticks);
         self.scanner(frame, scroll);
+        if let Some(name) = scenery::landmark(along.div_euclid(SUB)) {
+            let x = (W - name.len() as i32 * 8) / 2;
+            frame.text(&self.font, x, PARADE_TOP + 3, name, AMBER);
+        }
         if game.paused {
             frame.text(&self.font, W / 2 - 24, H / 2, "PAUSED", WHITE);
         }
@@ -71,66 +81,42 @@ impl Renderer {
         }
     }
 
-    /// Distant houses with lit windows, on the sliding middle layer. `exact`
-    /// is how far they have scrolled, in 1/SUB of a pixel.
-    fn scenery(&self, f: &mut Frame, exact: i64) {
-        f.shift = exact.rem_euclid(SUB);
-        for (x, i) in visible(exact.div_euclid(SUB), 44) {
-            let h = hash(i);
-            let height = 20 + (h % 18) as i32;
-            let top = ROAD_TOP - height;
-            f.mid_rect(x, top, 40, height, rgb(22, 20, 40));
-            for step in 0..6 {
-                f.mid_rect(x + step * 3, top - step - 1, 40 - step * 6, 1, rgb(34, 28, 52));
-            }
-            for w in 0..3 {
-                if h >> (8 + w) & 1 == 1 {
-                    f.mid_rect(x + 6 + w * 11, top + 6, 5, 6, rgb(235, 180, 80));
+    fn parade(&self, f: &mut Frame, scroll: i64, ticks: u64) {
+        f.rect(0, ROAD_TOP, W, CROWD_TOP - ROAD_TOP, rgb(34, 32, 40));
+        f.rect(0, ROAD_TOP, W, 1, rgb(80, 76, 90));
+        for (x, _) in visible(scroll, 32) {
+            f.rect(x, CROWD_TOP - 3, 14, 1, rgb(120, 118, 100));
+        }
+        let ground = CROWD_TOP - 6;
+        let length = self.parade.length;
+        let from = scroll.rem_euclid(length);
+        for e in &self.parade.entries {
+            // The parade repeats, so a vehicle may be a lap ahead.
+            for lap in [0, length] {
+                let left = e.x + lap - from;
+                if (-100..i64::from(W)).contains(&left) {
+                    tractors::vehicle(f, e, left as i32, ground, scroll, ticks);
                 }
             }
         }
     }
 
-    fn parade(&self, f: &mut Frame, scroll: i64) {
-        f.rect(0, ROAD_TOP, W, CROWD_TOP - ROAD_TOP, rgb(30, 30, 36));
-        for (x, _) in visible(scroll, 32) {
-            f.rect(x, CROWD_TOP - 4, 14, 1, rgb(110, 110, 100));
-        }
-        let ground = CROWD_TOP - 6;
-        for (x, i) in visible(scroll, 110) {
-            let paint = PAINT[i.rem_euclid(PAINT.len() as i64) as usize];
-            // Bonnet, cab and body, clear of the ground between the wheels.
-            f.rect(x + 8, ground - 34, 56, 16, paint.bottom);
-            f.rect(x + 8, ground - 34, 56, 2, paint.top);
-            f.rect(x + 16, ground - 58, 28, 24, paint.bottom);
-            f.rect(x + 20, ground - 54, 20, 14, rgb(120, 160, 190));
-            wheel(f, x + 18, ground - 14, 14);
-            wheel(f, x + 60, ground - 9, 9);
-            for n in 0..12 {
-                let colour = PAINT[(n % 4) as usize].top;
-                f.put(x + 9 + n * 5, ground - 36, colour);
-                f.add(x + 9 + n * 5, ground - 37, palette::scale(colour, 0.4));
-            }
-        }
-    }
-
-    /// Bobbing spectators, slightly nearer than the parade.
+    /// Two rows of spectators, slightly nearer than the parade.
     fn crowd(&self, f: &mut Frame, scroll: i64, ticks: u64) {
-        f.rect(0, CROWD_TOP, W, H - CROWD_TOP, rgb(12, 10, 18));
-        for (row, (speed, y, colour)) in [
-            (5, CROWD_TOP + 8, rgb(52, 40, 66)),
-            (6, CROWD_TOP + 22, rgb(34, 26, 46)),
-        ]
-        .into_iter()
-        .enumerate()
+        f.rect(0, CROWD_TOP, W, H - CROWD_TOP, rgb(14, 12, 22));
+        // A barrier rope between them and the road.
+        for (x, _) in visible(scroll * 5 / 4, 40) {
+            f.rect(x, CROWD_TOP, 2, 8, rgb(150, 150, 165));
+            f.rect(x, CROWD_TOP + 2, 40, 1, rgb(170, 60, 60));
+        }
+        for (row, (speed, y, spacing, shade)) in
+            [(5, CROWD_TOP + 8, 17, 0.7), (6, CROWD_TOP + 22, 19, 1.0)].into_iter().enumerate()
         {
-            for (x, i) in visible(scroll * speed / 4 + row as i64 * 7, 15) {
+            for (x, i) in visible(scroll * speed / 4 + row as i64 * 7, spacing) {
                 let h = hash(i * 2 + row as i64);
-                let bob = i32::from((ticks + u64::from(h % 40)) % 40 < 10);
-                let top = y + (h >> 8) as i32 % 5 - bob * 2;
-                f.rect(x + 3, top, 6, 6, colour);
-                f.rect(x, top + 6, 12, H - top - 6, colour);
-                f.rect(x + 3, top, 6, 2, PAINT[h as usize % PAINT.len()].bottom);
+                // Some are children.
+                let short = if h % 7 == 0 { 7 } else { (h >> 8) as i32 % 4 };
+                crowd::spectator(f, x, y + short, h, ticks, shade);
             }
         }
     }
@@ -144,18 +130,6 @@ impl Renderer {
         f.rect(left, 19, right - left, 1, rgb(70, 70, 90));
         let along = left + (scroll / 40).rem_euclid(i64::from(right - left - 3)) as i32;
         f.rect(along, 15, 3, 9, AMBER.top);
-    }
-}
-
-fn wheel(f: &mut Frame, cx: i32, cy: i32, r: i32) {
-    for y in -r..=r {
-        for x in -r..=r {
-            let d = x * x + y * y;
-            if d <= r * r {
-                let colour: Rgb = if d > r * r * 3 / 7 { rgb(8, 8, 10) } else { rgb(190, 180, 150) };
-                f.put(cx + x, cy + y, colour);
-            }
-        }
     }
 }
 

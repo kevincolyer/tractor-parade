@@ -187,3 +187,10 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
 - Play-test of stage 1: scrolling "great", but the distant houses juddered when drifting and
   the still stars broke the illusion. Fixed: `video.rs` composes three layers and slides the
   middle one by screen pixels (a pixel a tick at 5×); stars twinkle. Awaiting a re-check.
+- Re-check after the scenery fix: "perfect".
+- Stage 2: five vehicle types built from solid parts (`vehicles.rs`, `tractors.rs`), a
+  repeating parade of 100, scenery with all four required landmarks plus Hoddlesden-style
+  terraces, Turton Tower and Entwistle viaduct, drawn from the reference photos
+  (`scenery.rs`), and an animated crowd (`crowd.rs`). Everything moves. Checked by tests and
+  headless shots; not yet seen by the user. The route order is invented and repeats. The
+  combine is still to come.
