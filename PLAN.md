@@ -1,0 +1,181 @@
+# Tractor Parade: game plan
+
+A side-scrolling night-time game themed on the Turton Young Farmers Christmas Tractor
+Parade. It follows `GAME_PLAN.md` except where this file says otherwise.
+
+**Goal:** start at the back of the parade in a tiny tractor and get to the front before the
+parade reaches the farm entrance where it finishes.
+
+---
+
+## 1. Game design
+
+### Core loop
+
+Drive, jump and climb forward along a moving parade. Duck under high axles while small,
+climb bonnets and trailers, leap from roof to roof. Steal lights and horns, catch coins,
+grow, and overtake.
+
+### Controls
+
+| Action | Keyboard | Gamepad |
+|---|---|---|
+| Drive back / forward | Left / Right (or A / D) | Stick or D-pad |
+| Jump | Space (or Right Ctrl, Enter) | South / East / trigger |
+| Air horn (when held) | Down (or S) | Stick down |
+| Pause / mute / fullscreen | P / M / F11, Alt+Enter | Start (pause) |
+
+### Size and upgrades
+
+- Stolen lights, horns and decorations appear on your tractor.
+- Coins buy size steps automatically.
+- **Trade-off:** bigger tractors jump higher and shove more, but no longer fit underneath.
+- Draft sizes: tiny (fits under most), small, medium, big.
+
+### Setbacks
+
+No lives. A hit or bad fall drops an upgrade and slides you back down the parade. Only the
+clock beats you: the parade reaching the farm entrance ends the run.
+
+### Hazards
+
+| Hazard | Effect (draft) |
+|---|---|
+| Potholes, speed bumps | Jolt and slow you |
+| Low bridges, overhanging branches | Knock you off the roofs |
+| Escaped sheep, loose dog | Block or shove you |
+| Thrown snowballs | Stun briefly |
+| Marshals | Hold you back for a moment |
+| Exhaust smoke | Pushes and hides |
+| Spinning rakes | Knock you back |
+| Inflatable Santas and reindeer | Bounce you, sometimes backwards |
+
+### Power-ups
+
+| Power-up | Effect |
+|---|---|
+| Air horn blast | Startles drivers and clears hazards ahead |
+| Santa boost | Brief speed and invincibility |
+| Full lights | Crowd goes wild; coins rain down and are drawn to you |
+
+### Score
+
+**Pounds raised for charity:** coins, plus bonuses for places gained, lights worn and time
+to spare. Top 10 with typed names.
+
+### Levels
+
+Each level is a later year's parade, about 3–4 minutes, longer and faster with new weather
+and hazards. Draft: three years to start (80, 90, then 100 vehicles).
+
+### Proposed twists (edit or strike out)
+
+- **Collection buckets:** drive past a bucket with a full load of coins to bank them. A hit
+  spills only unbanked coins.
+- **Carol chain:** steal horns in sequence to complete a carol for a big donation.
+- **Cheer meter:** the better lit you are, the more the crowd throws.
+- **The big one:** the lead vehicle, a combine covered in lights, is the final climb.
+
+---
+
+## 2. Look and sound
+
+### Screen: 384×216 (16:9)
+
+| Band | Rows | Contents |
+|---|---|---|
+| Scanner | 0–26 (1/8) | Defender-style view of the whole parade: start, farm entrance, parade's progress, your tractor; money and power-ups |
+| Parade | 27–170 (2/3) | The scrolling parade |
+| Crowd | 171–215 | Cheering spectators, buckets, thrown coins |
+
+Behind the parade, a slower parallax layer of local Lancashire scenery: terraces, stone
+houses lit for Christmas, moorland, and landmarks.
+
+**Landmarks that must appear** (each recognisable, with its name shown as it passes):
+
+- Darwen Tower
+- The Dog Inn, Belthorn
+- The Ranken Arms, Hoddlesden
+- Pickup Bank Chapel, Hoddlesden
+
+Also, unless struck out: Turton Tower and Entwistle viaduct. No Peel Tower and no reservoirs.
+Draw the required four from reference photos supplied by the user where possible. Every
+year's route includes all four.
+
+Night sky, stars, and glows from the fairy lights.
+
+Everything moves: wheels, lights, beacons, exhaust, waving crowd, inflatables, drivers.
+No real manufacturer logos or real people.
+
+### Sound
+
+- An original driving bassline in play.
+- Snatches of carols blaring from the tractors you pass, louder when close. Traditional
+  tunes in our own SID arrangements (for example Jingle Bells, Deck the Halls, Good King
+  Wenceslas, Ding Dong Merrily).
+- Horns, cheers, coins, jumps, bumps, power-ups.
+- Draft voice split: bass, carol, effects. Effects and horns take priority.
+
+---
+
+## 3. Architecture
+
+Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, §3).
+
+| Module | Job |
+|---|---|
+| `shapes.rs` | tractors, trailers, decorations, crowd, scenery |
+| `vehicles.rs` | vehicle types and their solid shapes (underside, steps, roof) |
+| `levels.rs` | each year's parade order and route, as text files |
+| `world.rs` | player, parade, collisions, hazards, pickups, clock; pure and deterministic |
+| `solver.rs` | checks each year can be finished in time |
+| `camera.rs` | smooth horizontal follow and parallax |
+| `scanner.rs` | the top-band mini view |
+| `game.rs`, `render.rs` | modes and drawing |
+
+`video.rs` must change from 320×200 to 384×216, with scaling tests for 1920×1080 (5×).
+
+---
+
+## 4. Stages (one commit each)
+
+| # | Stage | Done when |
+|---|---|---|
+| 0 | Skeleton and plan | git, `Cargo.toml`, this file |
+| 1 | Shell | 384×216 window, three bands, smooth test scroller, `--shot` |
+| 2 | Art and parade | Tractors drawn, parade scrolling, parallax scenery, crowd |
+| 3 | Driving and climbing | Move, jump, go under, ride on top |
+| 4 | Hazards and setbacks | All hazards, sliding back |
+| 5 | Collecting and upgrades | Coins, stolen parts, size steps, power-ups, score |
+| 6 | Game flow | Scanner timing, finish, three years, high scores |
+| 7 | Attract mode | Title, demo, cast of vehicles |
+| 8 | Sound | Bassline, carols, horns, effects; audio tests |
+| 9 | Polish | Lights, glows, particles, weather |
+| 10 | Tuning and docs | Tuning pass, `README.md` |
+
+---
+
+## 5. Decisions (from the quiz)
+
+| Topic | Decision |
+|---|---|
+| Screen | 384×216 widescreen (replaces the house 320×200) |
+| Passing | Drive, jump and climb |
+| Growing | Trade-off: bigger no longer fits under |
+| Setbacks | Lose parts and places; no lives |
+| Upgrades | Steal and wear; coins buy size |
+| Levels | Several years |
+| Players | 1 |
+| Music | Carol snatches plus an original bassline |
+| Hazards | Road, crowd and animals, exhaust smoke, spinning rakes, inflatables |
+| Power-ups | Air horn, Santa boost, full lights |
+| Score | Money for charity |
+| Extra ideas | "Surprise me" (see proposed twists) |
+
+---
+
+## 6. Status
+
+- Quiz: done.
+- Plan: written, awaiting the user's review.
+- No game code yet; the shared modules do not build.

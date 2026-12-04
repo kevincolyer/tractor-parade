@@ -1,0 +1,193 @@
+//! The 320×200 true-colour framebuffer and its scaling to the window.
+
+#![allow(dead_code)] // some drawing calls are first used by later stages
+
+pub const WIDTH: usize = 320;
+pub const HEIGHT: usize = 200;
+
+use crate::font::Font;
+use crate::palette::{self, Ramp};
+
+pub type Rgb = u32;
+
+pub const fn rgb(r: u8, g: u8, b: u8) -> Rgb {
+    ((r as u32) << 16) | ((g as u32) << 8) | b as u32
+}
+
+/// The picture's size in an `ow`×`oh` window, keeping the aspect ratio. A whole
+/// number of screen pixels per game pixel is used unless that would waste more
+/// than half a step, because uneven pixel widths make scrolling shimmer.
+fn fit(ow: usize, oh: usize) -> (usize, usize) {
+    let f = (ow as f32 / WIDTH as f32).min(oh as f32 / HEIGHT as f32);
+    let int = f.floor();
+    let f = if int >= 1.0 && f - int <= 0.5 { int } else { f };
+    let dw = ((WIDTH as f32 * f) as usize).clamp(1, ow);
+    let dh = ((HEIGHT as f32 * f) as usize).clamp(1, oh);
+    (dw, dh)
+}
+
+pub struct Frame {
+    pub pix: Vec<Rgb>,
+}
+
+impl Frame {
+    pub fn new() -> Self {
+        Self {
+            pix: vec![0; WIDTH * HEIGHT],
+        }
+    }
+
+    #[inline]
+    pub fn put(&mut self, x: i32, y: i32, c: Rgb) {
+        if (0..WIDTH as i32).contains(&x) && (0..HEIGHT as i32).contains(&y) {
+            self.pix[y as usize * WIDTH + x as usize] = c;
+        }
+    }
+
+    /// Alpha-blend `c` over the pixel (a in 0..1).
+    #[inline]
+    pub fn blend(&mut self, x: i32, y: i32, c: Rgb, a: f32) {
+        if (0..WIDTH as i32).contains(&x) && (0..HEIGHT as i32).contains(&y) {
+            let i = y as usize * WIDTH + x as usize;
+            self.pix[i] = palette::lerp(self.pix[i], c, a);
+        }
+    }
+
+    /// Darken rows `y0..y1` to `keep`/256 of their brightness.
+    pub fn darken_rows(&mut self, y0: usize, y1: usize, keep: u32) {
+        for p in &mut self.pix[y0 * WIDTH..y1.min(HEIGHT) * WIDTH] {
+            let rb = (((*p & 0xff00ff) * keep) >> 8) & 0xff00ff;
+            let g = (((*p & 0x00ff00) * keep) >> 8) & 0x00ff00;
+            *p = rb | g;
+        }
+    }
+
+    /// Additive blend, for glows and particles.
+    #[inline]
+    pub fn add(&mut self, x: i32, y: i32, c: Rgb) {
+        if (0..WIDTH as i32).contains(&x) && (0..HEIGHT as i32).contains(&y) {
+            let i = y as usize * WIDTH + x as usize;
+            self.pix[i] = palette::add(self.pix[i], c);
+        }
+    }
+
+    /// Draw the set pixels of an 8×8 glyph, colouring each with `f(row, col)`.
+    pub fn glyph_with(&mut self, x: i32, y: i32, g: &[u8; 8], mut f: impl FnMut(usize, usize) -> Rgb) {
+        for (r, &bits) in g.iter().enumerate() {
+            for c in 0..8 {
+                if bits & (0x80 >> c) != 0 {
+                    let col = f(r, c);
+                    self.put(x + c as i32, y + r as i32, col);
+                }
+            }
+        }
+    }
+
+    /// Draw a glyph with a vertical gradient, bevel highlights on exposed top
+    /// edges, darker exposed bottom edges, and an optional soft drop shadow.
+    pub fn glyph_shaded(&mut self, x: i32, y: i32, g: &[u8; 8], ramp: Ramp, shadow: bool) {
+        let on = |r: i32, c: i32| -> bool {
+            (0..8).contains(&r) && (0..8).contains(&c) && g[r as usize] & (0x80 >> c) != 0
+        };
+        if shadow {
+            for r in 0..8 {
+                for c in 0..8 {
+                    if on(r, c) && !on(r + 1, c + 1) {
+                        self.blend(x + c + 1, y + r + 1, 0, 0.55);
+                    }
+                }
+            }
+        }
+        self.glyph_with(x, y, g, |r, c| {
+            let (r, c) = (r as i32, c as i32);
+            let mut col = palette::lerp(ramp.top, ramp.bottom, r as f32 / 7.0);
+            if !on(r - 1, c) {
+                col = palette::lerp(col, 0xFFFFFF, 0.35);
+            } else if !on(r + 1, c) {
+                col = palette::scale(col, 0.7);
+            } else if !on(r, c - 1) {
+                col = palette::lerp(col, 0xFFFFFF, 0.12);
+            } else if !on(r, c + 1) {
+                col = palette::scale(col, 0.85);
+            }
+            col
+        });
+    }
+
+    pub fn text(&mut self, font: &Font, x: i32, y: i32, s: &str, ramp: Ramp) {
+        for (i, ch) in s.chars().enumerate() {
+            if ch != ' ' {
+                self.glyph_shaded(x + i as i32 * 8, y, font.glyph(ch), ramp, true);
+            }
+        }
+    }
+
+    /// Nearest-neighbour scale into a window buffer, letterboxed to the size
+    /// chosen by [`fit`].
+    pub fn scale_into(&self, out: &mut [u32], ow: usize, oh: usize) {
+        let (dw, dh) = fit(ow, oh);
+        let ox = (ow - dw) / 2;
+        let oy = (oh - dh) / 2;
+        // Clear only the letterbox borders.
+        out[..oy * ow].fill(0);
+        out[(oy + dh) * ow..].fill(0);
+        for y in oy..oy + dh {
+            out[y * ow..y * ow + ox].fill(0);
+            out[y * ow + ox + dw..(y + 1) * ow].fill(0);
+        }
+        let int_x = dw % WIDTH == 0;
+        let xmap: Vec<usize> = if int_x { Vec::new() } else { (0..dw).map(|x| x * WIDTH / dw).collect() };
+        // Scale each source row once, then copy it down for the repeated rows.
+        let mut y = 0;
+        while y < dh {
+            let sy = y * HEIGHT / dh;
+            let src = &self.pix[sy * WIDTH..(sy + 1) * WIDTH];
+            let row = (oy + y) * ow + ox;
+            let dst = &mut out[row..row + dw];
+            if int_x {
+                for (d, &c) in dst.chunks_exact_mut(dw / WIDTH).zip(src) {
+                    d.fill(c);
+                }
+            } else {
+                for (d, &sx) in dst.iter_mut().zip(&xmap) {
+                    *d = src[sx];
+                }
+            }
+            let mut y2 = y + 1;
+            while y2 < dh && y2 * HEIGHT / dh == sy {
+                out.copy_within(row..row + dw, (oy + y2) * ow + ox);
+                y2 += 1;
+            }
+            y = y2;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn common_screens_get_whole_pixel_scaling() {
+        assert_eq!(fit(960, 600), (960, 600));
+        assert_eq!(fit(1920, 1080), (1600, 1000)); // 5×, not 5.4×
+        assert_eq!(fit(2560, 1440), (2240, 1400)); // 7×, not 7.2×
+    }
+
+    #[test]
+    fn a_large_gap_falls_back_to_fractional_scaling() {
+        assert_eq!(fit(3840, 2160), (3456, 2160)); // 10.8×
+        assert_eq!(fit(160, 120), (160, 100)); // smaller than native
+    }
+
+    #[test]
+    fn the_picture_is_centred_with_black_borders() {
+        let mut f = Frame::new();
+        f.pix.fill(0xFFFFFF);
+        let mut out = vec![1u32; 1920 * 1080];
+        f.scale_into(&mut out, 1920, 1080);
+        let at = |x: usize, y: usize| out[y * 1920 + x];
+        assert_eq!([at(159, 540), at(160, 540), at(1759, 540), at(1760, 540)], [0, 0xFFFFFF, 0xFFFFFF, 0]);
+        assert_eq!([at(960, 39), at(960, 40), at(960, 1039), at(960, 1040)], [0, 0xFFFFFF, 0xFFFFFF, 0]);
+    }
+}

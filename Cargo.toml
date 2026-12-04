@@ -1,0 +1,20 @@
+[package]
+name = "tractor-parade"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+cpal = "0.18"
+dirs = "7"
+gilrs = "0.11.2"
+resid-rs = "1.1"
+softbuffer = "0.4.8"
+winit = "0.30.13"
+
+# Unoptimised drawing is slow enough to stutter fullscreen.
+[profile.dev]
+opt-level = 2
+
+# The SID emulation counts on integers wrapping, as the chip's counters do.
+[profile.dev.package.resid-rs]
+overflow-checks = false
