@@ -7,7 +7,7 @@ use crate::palette::{self, AMBER, SKY, WHITE};
 use crate::scenery;
 use crate::tractors;
 use crate::vehicles::Parade;
-use crate::video::{Frame, HEIGHT, SUB, WIDTH, rgb};
+use crate::video::{DASH, Frame, HEIGHT, SUB, WIDTH, rgb};
 
 const W: i32 = WIDTH as i32;
 const H: i32 = HEIGHT as i32;
@@ -49,7 +49,7 @@ impl Renderer {
         let along = exact * 2 / 5;
         frame.shift = along.rem_euclid(SUB);
         scenery::draw(frame, along.div_euclid(SUB), game.ticks);
-        self.parade(frame, scroll, game.ticks);
+        self.parade(frame, exact, game.ticks);
         self.crowd(frame, exact, game.ticks);
         self.scanner(frame, scroll);
         if game.paused {
@@ -77,16 +77,17 @@ impl Renderer {
         }
     }
 
-    fn parade(&self, f: &mut Frame, scroll: i64, ticks: u64) {
-        f.rect(0, ROAD_TOP, W, CROWD_TOP - ROAD_TOP, rgb(34, 32, 40));
+    fn parade(&self, f: &mut Frame, exact: i64, ticks: u64) {
+        let scroll = exact / SUB;
+        let tarmac = rgb(34, 32, 40);
+        f.rect(0, ROAD_TOP, W, CROWD_TOP - ROAD_TOP, tarmac);
         f.rect(0, ROAD_TOP, W, 1, rgb(80, 76, 90));
         let ground = CROWD_TOP - 6;
-        // The centre line runs underneath the vehicles. They are driving
-        // forward, so it passes left under them at the speed their wheels turn,
-        // on top of any movement of the view.
-        for (x, _) in visible(scroll + (ticks / 2) as i64, 32) {
-            f.rect(x, ground - 3, 14, 1, rgb(120, 118, 100));
-        }
+        // The centre line runs underneath the vehicles. Its pace is between
+        // that of the crowd across the road and that of the crowd on our side.
+        f.rect(0, ground - 3, W, 1, DASH);
+        f.tarmac = tarmac;
+        f.dash_shift = exact * 4 / 5;
         let length = self.parade.length;
         let from = scroll.rem_euclid(length);
         for e in &self.parade.entries {

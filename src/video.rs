@@ -36,6 +36,14 @@ pub const SUB: i64 = 1280;
 /// The middle layer is a column wider than the picture, so it can slide.
 const MID_W: usize = WIDTH + 1;
 
+/// A front-layer pixel that shows the dashed road line, which is placed as the
+/// picture is scaled so that it too moves by screen pixels.
+pub const DASH: Rgb = 0xFE00_0000;
+/// The line repeats every this many game pixels, the first of them painted.
+const DASH_EVERY: usize = 32;
+const DASH_LONG: usize = 14;
+const PAINTED: Rgb = rgb(120, 118, 100);
+
 /// Sliding layers in front of the front layer, one for each row of the crowd.
 pub const NEAR: usize = 2;
 
@@ -50,6 +58,10 @@ pub struct Frame {
     pub shift: i64,
     near: [Vec<Rgb>; NEAR],
     near_shift: [i64; NEAR],
+    /// How far the road line has moved left, in 1/SUB of a game pixel.
+    pub dash_shift: i64,
+    /// The road's colour between the dashes.
+    pub tarmac: Rgb,
 }
 
 impl Frame {
@@ -61,6 +73,8 @@ impl Frame {
             shift: 0,
             near: std::array::from_fn(|_| vec![CLEAR; WIDTH * HEIGHT]),
             near_shift: [0; NEAR],
+            dash_shift: 0,
+            tarmac: 0,
         }
     }
 
@@ -208,6 +222,13 @@ impl Frame {
         // in the middle one, which is slid by whole screen pixels.
         let screen = |shift: i64| (shift * dw as i64 / (WIDTH as i64 * SUB)) as usize;
         let slide = screen(self.shift);
+        let dash = screen(self.dash_shift.rem_euclid(DASH_EVERY as i64 * SUB));
+        let line: Vec<Rgb> = (0..dw)
+            .map(|x| {
+                let along = (x + dash) * WIDTH / dw % DASH_EVERY;
+                if along < DASH_LONG { PAINTED } else { self.tarmac }
+            })
+            .collect();
         let near_maps: [Vec<usize>; NEAR] = std::array::from_fn(|n| {
             let slide = screen(self.near_shift[n]);
             (0..dw).map(|x| ((x + slide) * WIDTH / dw).min(WIDTH - 1)).collect()
@@ -228,6 +249,8 @@ impl Frame {
                 let nearest = (0..NEAR).rev().map(|n| near[n][near_maps[n][i]]).find(|&c| c != CLEAR);
                 *d = if let Some(c) = nearest {
                     c
+                } else if front[x] == DASH {
+                    line[i]
                 } else if front[x] != CLEAR {
                     front[x]
                 } else if mid[mx] != CLEAR {
@@ -301,6 +324,20 @@ mod tests {
         f.scale_into(&mut out, 1920, 1080);
         assert_eq!(out[..1920].iter().position(|&p| p == 7), Some(497));
         assert_eq!(out[0], 1);
+    }
+
+    #[test]
+    fn the_road_line_moves_left_by_screen_pixels() {
+        let mut f = Frame::new();
+        f.pix.fill(DASH);
+        let mut out = vec![0u32; 1920 * 1080];
+        for step in 0..4 {
+            // Two fifths of a game pixel is two screen pixels at 5×.
+            f.dash_shift = step * SUB * 2 / 5;
+            f.scale_into(&mut out, 1920, 1080);
+            let end = out[..1920].iter().position(|&p| p != PAINTED);
+            assert_eq!(end, Some(DASH_LONG * 5 - step as usize * 2));
+        }
     }
 
     #[test]

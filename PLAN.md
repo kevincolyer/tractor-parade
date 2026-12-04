@@ -199,5 +199,5 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
   scenery layer; viaduct and landmark captions removed.
 - Further play-test: centre line moved under the vehicles; near crowd rows given their own
   screen-pixel layers to stop judder; roadside wall and chimney smoke no longer flicker.
-- The road's centre line now passes left under the vehicles at their wheel speed, as well as
-  scrolling with the view.
+- Road centre line speed set between the two crowds (four fifths of the view's scroll, in
+  screen pixels); it replaces the faster wheel-speed movement.
