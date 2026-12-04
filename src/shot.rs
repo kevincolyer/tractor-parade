@@ -1,18 +1,12 @@
 //! `--shot TICKS FILE.ppm [KEY@TICK[-TICK] ...]`: run headless with scripted
-//! input and save the frame, for testing. `--map FILE.ppm` saves the whole
-//! painted cave.
+//! input and save the frame, for testing.
 
 use winit::keyboard::KeyCode;
 
 use crate::game::Game;
 use crate::input::Input;
-use crate::elements;
-use crate::palette;
-use crate::records::Records;
 use crate::render::Renderer;
-use crate::tiles::{self, Art};
 use crate::video::{Frame, HEIGHT, WIDTH};
-use crate::world::CELL;
 
 /// A key held from one tick to another, inclusive.
 #[derive(Debug, PartialEq)]
@@ -32,7 +26,6 @@ fn parse_hold(arg: &str) -> Result<Hold, String> {
         "right" => KeyCode::ArrowRight,
         "fire" => KeyCode::Space,
         "p" => KeyCode::KeyP,
-        "t" => KeyCode::KeyT,
         "esc" => KeyCode::Escape,
         "enter" => KeyCode::Enter,
         _ => return Err(bad()),
@@ -46,7 +39,8 @@ fn parse_hold(arg: &str) -> Result<Hold, String> {
     Ok(Hold { key, from, to })
 }
 
-fn simulate(mut game: Game, ticks: u64, script: &[Hold]) -> Frame {
+fn simulate(ticks: u64, script: &[Hold]) -> Frame {
+    let mut game = Game::new();
     let mut input = Input::keyboard_only();
     for t in 0..ticks {
         for h in script {
@@ -66,11 +60,6 @@ fn simulate(mut game: Game, ticks: u64, script: &[Hold]) -> Frame {
     frame
 }
 
-/// A game with records kept in memory and a fixed seed.
-fn game() -> Result<Game, String> {
-    Game::from_environment(1, Records::in_memory())
-}
-
 /// `args` are the words after `--shot`.
 pub fn run(args: &[String]) -> Result<(), String> {
     let [ticks, path, inputs @ ..] = args else {
@@ -78,61 +67,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
     };
     let ticks = ticks.parse().map_err(|_| format!("bad tick count `{ticks}`"))?;
     let script = inputs.iter().map(|a| parse_hold(a)).collect::<Result<Vec<_>, _>>()?;
-    let frame = simulate(game()?, ticks, &script);
-    save(path, WIDTH, HEIGHT, &frame.pix)
-}
-
-/// `args` are the words after `--map`.
-pub fn map(args: &[String]) -> Result<(), String> {
-    let [path] = args else {
-        return Err("usage: --map FILE.ppm".into());
-    };
-    let game = game()?;
-    let play = &game.play;
-    let theme = palette::theme(play.world.cave.theme);
-    let art = Art::paint(&play.world.cave, theme);
-    let mut pix: Vec<u32> = (0..art.w * art.h)
-        .map(|i| art.get(i % art.w, i / art.w).unwrap_or(theme.sky.top))
-        .collect();
-    let mut put = |x: i32, y: i32, c: u32| {
-        if (0..art.w).contains(&x) && (0..art.h).contains(&y) {
-            pix[(y * art.w + x) as usize] = c;
-        }
-    };
-    for prop in &play.scenery.props {
-        tiles::draw_prop(prop, (prop.x, prop.y), 0.0, theme, &mut put);
-    }
-    for &(x, y, w) in &play.world.cave.crumbles {
-        for x in x..x + w {
-            elements::crumble((x * CELL, y * CELL), x, None, 0.0, &mut put);
-        }
-    }
-    for l in &play.world.cave.ledges {
-        elements::ledge(l.px(0), l.w, 0.0, &mut put);
-    }
-    for &(x, y) in &play.world.cave.spores {
-        elements::spore((x * CELL, y * CELL), x + y, 0.0, &mut put);
-    }
-    // The flea, drawn through a frame-sized window onto the start.
-    let (fx, fy) = play.world.flea_px();
-    let mut frame = Frame::new();
-    for y in -1..17 {
-        for x in -1..17 {
-            frame.put(x + 1, y + 1, pix[((fy + y) * art.w + fx + x) as usize]);
-        }
-    }
-    tiles::draw_flea(&mut frame, 1, 1, play.world.pose(), 0);
-    for y in -1..17 {
-        for x in -1..17 {
-            pix[((fy + y) * art.w + fx + x) as usize] = frame.pix[(y + 1) as usize * WIDTH + (x + 1) as usize];
-        }
-    }
-    save(path, art.w as usize, art.h as usize, &pix)
-}
-
-fn save(path: &str, w: usize, h: usize, pix: &[u32]) -> Result<(), String> {
-    let mut out = format!("P6 {w} {h} 255\n").into_bytes();
-    for &p in pix {
+    let frame = simulate(ticks, &script);
+    let mut out = format!("P6 {WIDTH} {HEIGHT} 255\n").into_bytes();
+    for &p in &frame.pix {
         out.extend_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, p as u8]);
     }
     std::fs::write(path, out).map_err(|e| format!("{path}: {e}"))
@@ -153,15 +90,8 @@ mod tests {
 
     #[test]
     fn scripted_input_changes_the_picture_reproducibly() {
-        let right = [
-            // To the menu, start Practice, skip the flight, look to the right.
-            Hold { key: KeyCode::Enter, from: 0, to: 1 },
-            Hold { key: KeyCode::Enter, from: 3, to: 4 },
-            Hold { key: KeyCode::Enter, from: 6, to: 7 },
-            Hold { key: KeyCode::Space, from: 9, to: 25 },
-            Hold { key: KeyCode::ArrowRight, from: 9, to: 25 },
-        ];
-        assert_eq!(simulate(Game::new(1, Records::in_memory()), 30, &right).pix, simulate(Game::new(1, Records::in_memory()), 30, &right).pix);
-        assert_ne!(simulate(Game::new(1, Records::in_memory()), 30, &right).pix, simulate(Game::new(1, Records::in_memory()), 30, &[]).pix);
+        let right = [Hold { key: KeyCode::ArrowRight, from: 0, to: 40 }];
+        assert_eq!(simulate(60, &right).pix, simulate(60, &right).pix);
+        assert_ne!(simulate(60, &right).pix, simulate(60, &[]).pix);
     }
 }

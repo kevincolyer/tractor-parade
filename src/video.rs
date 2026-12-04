@@ -1,9 +1,9 @@
-//! The 320×200 true-colour framebuffer and its scaling to the window.
+//! The 384×216 true-colour framebuffer and its scaling to the window.
 
 #![allow(dead_code)] // some drawing calls are first used by later stages
 
-pub const WIDTH: usize = 320;
-pub const HEIGHT: usize = 200;
+pub const WIDTH: usize = 384;
+pub const HEIGHT: usize = 216;
 
 use crate::font::Font;
 use crate::palette::{self, Ramp};
@@ -41,6 +41,15 @@ impl Frame {
     pub fn put(&mut self, x: i32, y: i32, c: Rgb) {
         if (0..WIDTH as i32).contains(&x) && (0..HEIGHT as i32).contains(&y) {
             self.pix[y as usize * WIDTH + x as usize] = c;
+        }
+    }
+
+    /// Fill a rectangle, clipped to the frame.
+    pub fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, c: Rgb) {
+        let (x0, x1) = (x.clamp(0, WIDTH as i32), (x + w).clamp(0, WIDTH as i32));
+        for row in y.max(0)..(y + h).min(HEIGHT as i32) {
+            let start = row as usize * WIDTH;
+            self.pix[start + x0 as usize..start + x1.max(x0) as usize].fill(c);
         }
     }
 
@@ -168,26 +177,36 @@ mod tests {
     use super::*;
 
     #[test]
-    fn common_screens_get_whole_pixel_scaling() {
-        assert_eq!(fit(960, 600), (960, 600));
-        assert_eq!(fit(1920, 1080), (1600, 1000)); // 5×, not 5.4×
-        assert_eq!(fit(2560, 1440), (2240, 1400)); // 7×, not 7.2×
+    fn full_hd_is_filled_exactly_at_five_times() {
+        assert_eq!(fit(1920, 1080), (1920, 1080));
+        assert_eq!(fit(1152, 648), (1152, 648));
+        assert_eq!(fit(1280, 720), (1152, 648)); // 3×, not 3.33×
+        assert_eq!(fit(3840, 2160), (3840, 2160));
     }
 
     #[test]
     fn a_large_gap_falls_back_to_fractional_scaling() {
-        assert_eq!(fit(3840, 2160), (3456, 2160)); // 10.8×
-        assert_eq!(fit(160, 120), (160, 100)); // smaller than native
+        assert_eq!(fit(2560, 1440), (2560, 1440)); // 6.67×
+        assert_eq!(fit(192, 200), (192, 108)); // smaller than native
     }
 
     #[test]
     fn the_picture_is_centred_with_black_borders() {
         let mut f = Frame::new();
         f.pix.fill(0xFFFFFF);
-        let mut out = vec![1u32; 1920 * 1080];
-        f.scale_into(&mut out, 1920, 1080);
-        let at = |x: usize, y: usize| out[y * 1920 + x];
-        assert_eq!([at(159, 540), at(160, 540), at(1759, 540), at(1760, 540)], [0, 0xFFFFFF, 0xFFFFFF, 0]);
-        assert_eq!([at(960, 39), at(960, 40), at(960, 1039), at(960, 1040)], [0, 0xFFFFFF, 0xFFFFFF, 0]);
+        let mut out = vec![1u32; 1280 * 720];
+        f.scale_into(&mut out, 1280, 720);
+        let at = |x: usize, y: usize| out[y * 1280 + x];
+        assert_eq!([at(63, 360), at(64, 360), at(1215, 360), at(1216, 360)], [0, 0xFFFFFF, 0xFFFFFF, 0]);
+        assert_eq!([at(640, 35), at(640, 36), at(640, 683), at(640, 684)], [0, 0xFFFFFF, 0xFFFFFF, 0]);
+    }
+
+    #[test]
+    fn rectangles_are_clipped_to_the_frame() {
+        let mut f = Frame::new();
+        f.rect(-5, -5, 7, 7, 1);
+        f.rect(WIDTH as i32 - 1, HEIGHT as i32 - 1, 9, 9, 2);
+        assert_eq!(f.pix.iter().filter(|&&p| p == 1).count(), 4);
+        assert_eq!(f.pix.iter().filter(|&&p| p == 2).count(), 1);
     }
 }

@@ -1,5 +1,7 @@
 //! Keyboard and gamepad input, folded into one virtual joystick plus command keys.
 
+#![allow(dead_code)] // some commands are first used by later stages
+
 use std::collections::HashSet;
 
 use gilrs::{Axis, Button, EventType, Gilrs};

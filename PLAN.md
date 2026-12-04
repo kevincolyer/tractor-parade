@@ -176,6 +176,11 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
 
 ## 6. Status
 
-- Quiz: done.
-- Plan: written, awaiting the user's review.
-- No game code yet; the shared modules do not build.
+- Quiz: done. Plan approved ("go").
+- Stage 0: skeleton committed.
+- Stage 1: shell built. 384×216 window, three bands, 60 Hz tick, drivable test scroller,
+  pause, `--shot`. Placeholder art. Checked by tests, a headless shot and a short Xvfb run.
+  Smoothness on the real display and gamepad not yet confirmed.
+- Reference photos are in `reference/` (not in git): Darwen Tower, the Dog Inn, the Ranken
+  Arms, Pickup Bank Chapel and two of Hoddlesden houses.
+- `sound.rs`, `music.rs`, `particles.rs`, `glow.rs` and `records.rs` are not wired in yet.
