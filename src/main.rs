@@ -13,6 +13,7 @@ mod shot;
 mod tractors;
 mod vehicles;
 mod video;
+mod world;
 
 use std::num::NonZeroU32;
 use std::process::ExitCode;

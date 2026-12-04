@@ -201,3 +201,9 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
   screen-pixel layers to stop judder; roadside wall and chimney smoke no longer flicker.
 - Road centre line speed set between the two crowds (four fifths of the view's scroll, in
   screen pixels); it replaces the faster wheel-speed movement.
+- Stage 3: tiny tractor (18×13) that drives, jumps (about 36 px, less for a tap), goes
+  under every vehicle and rides on top (`world.rs`). Camera holds it a third of the way
+  across; the scanner marker now shows real progress. Wheels do not block: underneath, you
+  pass behind them. Drive speed 1 px a tick. Checked by tests and headless shots; not yet
+  play-tested. Open point: tiny, you can drive under the whole parade untroubled, so stage 4
+  hazards need to reach underneath.

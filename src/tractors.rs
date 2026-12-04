@@ -123,6 +123,54 @@ fn prop(f: &mut Frame, kind: Prop, x: i32, y: i32, ticks: u64, seed: i32) {
     }
 }
 
+/// A vehicle's wheels alone, to draw over a tractor passing underneath.
+pub fn wheels(f: &mut Frame, e: &Entry, left: i32, ground: i32, ticks: u64) {
+    for &w in KINDS[e.kind].wheels {
+        wheel(f, left + w.x, ground, w, (ticks / 2) as i64);
+    }
+}
+
+/// Your tiny tractor, its back at `left` and its wheels standing on `ground`.
+/// `turned` is how far it has rolled along the road.
+pub fn player(f: &mut Frame, left: i32, ground: i32, turned: i64, ticks: u64) {
+    let gold = Ramp { top: rgb(255, 245, 170), bottom: rgb(255, 140, 0) };
+    // A soft light around it, so that something so small stands out.
+    for y in -20..=2 {
+        for x in -14..=14 {
+            let d = ((x * x) as f32 / 196.0 + ((y + 8) * (y + 8)) as f32 / 121.0).sqrt();
+            if d < 1.0 {
+                f.blend(left + 9 + x, ground + y, rgb(255, 220, 130), (1.0 - d) * 0.35);
+            }
+        }
+    }
+    // For the first few seconds, an arrow points you out.
+    if ticks < 300 {
+        let bob = i32::from(ticks % 30 < 15);
+        for row in 0..5 {
+            f.rect(left + 5 + row, ground - 24 + row + bob, 9 - row * 2, 1, rgb(255, 240, 120));
+        }
+    }
+    // Cab frame and driver.
+    f.rect(left + 3, ground - 13, 8, 1, rgb(230, 230, 245));
+    f.rect(left + 3, ground - 12, 1, 6, rgb(200, 200, 215));
+    f.rect(left + 10, ground - 12, 1, 6, rgb(200, 200, 215));
+    f.rect(left + 5, ground - 11, 4, 4, rgb(240, 180, 140));
+    f.rect(left + 5, ground - 12, 4, 2, rgb(230, 30, 50));
+    f.put(left + 8, ground - 10, rgb(30, 20, 30));
+    // Body, bonnet and exhaust.
+    body(f, left + 1, ground - 7, 16, 4, gold);
+    body(f, left + 10, ground - 9, 7, 3, gold);
+    f.rect(left + 13, ground - 12, 1, 3, rgb(150, 150, 165));
+    wheel(f, left + 5, ground, Wheel { x: 0, r: 4 }, turned);
+    wheel(f, left + 14, ground, Wheel { x: 0, r: 3 }, turned);
+    // A headlamp, and one flashing light so that you can be found.
+    f.put(left + 17, ground - 7, rgb(255, 255, 210));
+    for n in 1..7 {
+        f.add(left + 17 + n, ground - 7, rgb(60 - n as u8 * 8, 55 - n as u8 * 8, 30 - n as u8 * 4));
+    }
+    bulb(f, left + 7, ground - 14, 1, ticks);
+}
+
 /// Draw one vehicle with its back at screen column `left`.
 pub fn vehicle(f: &mut Frame, e: &Entry, left: i32, ground: i32, ticks: u64) {
     // The parade rolls at its own steady pace, however the view is moving.

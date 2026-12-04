@@ -1,17 +1,17 @@
-//! Game state. For now a motion test: a scroll position that drifts forward
-//! and can be driven with left and right.
+//! Game state: the world, and pause and quit around it.
 
 use crate::input::Input;
+use crate::vehicles::Parade;
 use crate::video::SUB;
+use crate::world::World;
 
-/// The parade's own pace, and the extra from driving, per tick.
+/// How fast the parade moves along its route, per tick: half a pixel.
 const PARADE: i64 = SUB / 2;
-const DRIVE: i64 = SUB * 3 / 2;
+/// The screen column the tractor's back is held at.
+pub const HOLD: i64 = 120;
 
-#[derive(Default)]
 pub struct Game {
-    pub scroll: i64,
-    pub prev_scroll: i64,
+    pub world: World,
     pub ticks: u64,
     pub paused: bool,
     pub quit: bool,
@@ -19,7 +19,7 @@ pub struct Game {
 
 impl Game {
     pub fn new() -> Self {
-        Self::default()
+        Self { world: World::new(Parade::new(1987, 100)), ticks: 0, paused: false, quit: false }
     }
 
     pub fn tick(&mut self, input: &Input) {
@@ -29,19 +29,23 @@ impl Game {
         if input.pause_pressed() {
             self.paused = !self.paused;
         }
-        self.prev_scroll = self.scroll;
         if self.paused {
+            self.world.was = self.world.at;
             return;
         }
-        let stick = input.stick();
-        let drive = i64::from(stick.right) - i64::from(stick.left);
-        self.scroll += PARADE + drive * DRIVE;
+        self.world.tick(input.stick());
         self.ticks += 1;
     }
 
-    /// The scroll position to draw, `alpha` of the way through the last tick.
-    pub fn scroll_at(&self, alpha: f32) -> i64 {
-        self.prev_scroll + ((self.scroll - self.prev_scroll) as f64 * f64::from(alpha)) as i64
+    /// The left edge of the view in the parade, and how far the road has gone
+    /// by, both in 1/SUB, `alpha` of the way through the last tick.
+    pub fn view(&self, alpha: f32) -> (i64, i64) {
+        let camera = self.world.at_alpha(alpha).x - HOLD * SUB;
+        let mut travelled = self.ticks as i64 * PARADE;
+        if !self.paused && self.ticks > 0 {
+            travelled -= ((1.0 - f64::from(alpha)) * PARADE as f64) as i64;
+        }
+        (camera, travelled + camera)
     }
 }
 
@@ -51,23 +55,25 @@ mod tests {
     use winit::keyboard::KeyCode;
 
     #[test]
-    fn scrolls_evenly_and_interpolates_between_ticks() {
+    fn the_road_goes_by_evenly_while_the_tractor_sits_still() {
         let mut g = Game::new();
         let input = Input::keyboard_only();
+        g.tick(&input);
+        let (camera, road) = g.view(1.0);
         for n in 1..=10 {
             g.tick(&input);
-            assert_eq!(g.scroll, n * PARADE);
+            assert_eq!(g.view(1.0), (camera, road + n * PARADE));
         }
-        assert_eq!(g.scroll_at(0.5), g.scroll - PARADE / 2);
     }
 
     #[test]
     fn pause_holds_the_picture_still() {
         let mut g = Game::new();
         let mut input = Input::keyboard_only();
+        input.key(KeyCode::ArrowRight, true);
         g.tick(&input);
         input.key(KeyCode::KeyP, true);
         g.tick(&input);
-        assert_eq!(g.scroll_at(0.0), g.scroll_at(1.0));
+        assert_eq!(g.view(0.0), g.view(1.0));
     }
 }

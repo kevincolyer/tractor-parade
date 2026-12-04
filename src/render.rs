@@ -2,12 +2,13 @@
 
 use crate::crowd;
 use crate::font::Font;
-use crate::game::Game;
+use crate::game::{Game, HOLD};
 use crate::palette::{self, AMBER, SKY, WHITE};
 use crate::scenery;
 use crate::tractors;
-use crate::vehicles::Parade;
+use crate::vehicles::KINDS;
 use crate::video::{DASH, Frame, HEIGHT, SUB, WIDTH, rgb};
+use crate::world::{TINY_H, TINY_W};
 
 const W: i32 = WIDTH as i32;
 const H: i32 = HEIGHT as i32;
@@ -18,7 +19,6 @@ const ROAD_TOP: i32 = CROWD_TOP - 14;
 
 pub struct Renderer {
     font: Font,
-    parade: Parade,
 }
 
 /// A cheap fixed scatter, for stars and variety.
@@ -37,21 +37,20 @@ fn visible(offset: i64, spacing: i64) -> impl Iterator<Item = (i32, i64)> {
 
 impl Renderer {
     pub fn new() -> Self {
-        Self { font: Font::new(), parade: Parade::new(1987, 100) }
+        Self { font: Font::new() }
     }
 
     pub fn draw(&mut self, game: &Game, frame: &mut Frame, alpha: f32) {
-        let exact = game.scroll_at(alpha);
-        let scroll = exact / SUB;
+        let (camera, exact) = game.view(alpha);
         frame.clear_layers();
         self.sky(frame, game.ticks);
         // Two fifths of the parade's pace: a screen pixel a tick at 5×.
         let along = exact * 2 / 5;
         frame.shift = along.rem_euclid(SUB);
         scenery::draw(frame, along.div_euclid(SUB), game.ticks);
-        self.parade(frame, exact, game.ticks);
+        self.parade(frame, game, alpha, camera, exact);
         self.crowd(frame, exact, game.ticks);
-        self.scanner(frame, scroll);
+        self.scanner(frame, game.world.progress());
         if game.paused {
             frame.text(&self.font, W / 2 - 24, H / 2, "PAUSED", WHITE);
         }
@@ -77,8 +76,9 @@ impl Renderer {
         }
     }
 
-    fn parade(&self, f: &mut Frame, exact: i64, ticks: u64) {
-        let scroll = exact / SUB;
+    fn parade(&self, f: &mut Frame, game: &Game, alpha: f32, camera: i64, exact: i64) {
+        let ticks = game.ticks;
+        let scroll = exact.div_euclid(SUB);
         let tarmac = rgb(34, 32, 40);
         f.rect(0, ROAD_TOP, W, CROWD_TOP - ROAD_TOP, tarmac);
         f.rect(0, ROAD_TOP, W, 1, rgb(80, 76, 90));
@@ -88,15 +88,30 @@ impl Renderer {
         f.rect(0, ground - 3, W, 1, DASH);
         f.tarmac = tarmac;
         f.dash_shift = exact * 4 / 5;
-        let length = self.parade.length;
-        let from = scroll.rem_euclid(length);
-        for e in &self.parade.entries {
-            // The parade repeats, so a vehicle may be a lap ahead.
-            for lap in [0, length] {
-                let left = e.x + lap - from;
-                if (-100..i64::from(W)).contains(&left) {
-                    tractors::vehicle(f, e, left as i32, ground, ticks);
-                }
+        let from = camera.div_euclid(SUB);
+        let near: Vec<_> = game
+            .world
+            .parade
+            .entries
+            .iter()
+            .filter(|e| (-100..i64::from(W)).contains(&(e.x - from)))
+            .collect();
+        for e in &near {
+            tractors::vehicle(f, e, (e.x - from) as i32, ground, ticks);
+        }
+
+        let at = game.world.at_alpha(alpha);
+        let (x, y) = (at.x.div_euclid(SUB), at.y.div_euclid(SUB));
+        let rolled = (exact + HOLD * SUB).div_euclid(SUB);
+        tractors::player(f, (x - from) as i32, ground - y as i32, rolled, ticks);
+        // Underneath a vehicle, its near wheels pass in front of you.
+        for e in &near {
+            let over = KINDS[e.kind].parts.iter().any(|p| {
+                let left = e.x + i64::from(p.x);
+                x < left + i64::from(p.w) && x + TINY_W > left && y + TINY_H <= i64::from(p.low)
+            });
+            if over {
+                tractors::wheels(f, e, (e.x - from) as i32, ground, ticks);
             }
         }
     }
@@ -130,14 +145,14 @@ impl Renderer {
         }
     }
 
-    fn scanner(&self, f: &mut Frame, scroll: i64) {
+    fn scanner(&self, f: &mut Frame, progress: f32) {
         f.rect(0, 0, W, PARADE_TOP, rgb(0, 0, 0));
         f.rect(0, PARADE_TOP - 1, W, 1, rgb(80, 90, 160));
         f.text(&self.font, 4, 3, "START", WHITE);
         f.text(&self.font, W - 36, 3, "FARM", AMBER);
         let (left, right) = (8, W - 8);
         f.rect(left, 19, right - left, 1, rgb(70, 70, 90));
-        let along = left + (scroll / 40).rem_euclid(i64::from(right - left - 3)) as i32;
+        let along = left + (progress * (right - left - 3) as f32) as i32;
         f.rect(along, 15, 3, 9, AMBER.top);
     }
 }

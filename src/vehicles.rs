@@ -153,7 +153,7 @@ pub struct Entry {
     pub paint: usize,
 }
 
-/// A line of vehicles, repeating after `length` pixels.
+/// A line of vehicles, the first at the back, `length` pixels from end to end.
 pub struct Parade {
     pub entries: Vec<Entry>,
     pub length: i64,
