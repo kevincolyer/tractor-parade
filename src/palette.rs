@@ -24,7 +24,7 @@ pub const SKY: Ramp = ramp(rgb(4, 6, 24), rgb(28, 26, 60));
 /// Tractor paintwork, taken in turn.
 pub const PAINT: [Ramp; 5] = [
     ramp(rgb(255, 92, 92), rgb(160, 16, 36)),
-    ramp(rgb(110, 210, 90), rgb(20, 110, 50)),
+    ramp(rgb(86, 190, 56), rgb(22, 104, 30)),
     ramp(rgb(110, 160, 255), rgb(30, 50, 170)),
     ramp(rgb(255, 214, 80), rgb(200, 120, 10)),
     ramp(rgb(235, 235, 245), rgb(130, 135, 160)),

@@ -210,3 +210,5 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
 - Play-test of stage 3: "all is good". Changed: bouncier jumps (about 45 px, with a small
   rebound on hard landings); chimney smoke blows left like exhaust; every trailer is hitched
   to a tractor in front (**no trailers on their own**). The parade is now 100 outfits.
+- Further play-test: more green tractors (two paint jobs in five, with yellow wheels); cab
+  roofs can now be jumped up through, so the overhang no longer blocks a climb from behind.

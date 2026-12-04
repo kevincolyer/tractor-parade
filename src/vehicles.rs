@@ -11,6 +11,9 @@ pub enum Material {
     Paint,
     Glass,
     Metal,
+    /// A cab roof: can be landed on, but jumped up through, so that its
+    /// overhang never catches you.
+    Roof,
     Wood,
     Bale,
 }
@@ -60,7 +63,7 @@ const fn wheel(x: i32, r: i32) -> Wheel {
     Wheel { x, r }
 }
 
-use Material::{Bale, Glass, Metal, Paint, Wood};
+use Material::{Bale, Glass, Metal, Paint, Roof, Wood};
 
 /// A classic tractor.
 const CLASSIC: Kind = Kind {
@@ -69,7 +72,7 @@ const CLASSIC: Kind = Kind {
         part(4, 18, 54, 30, Paint),
         part(10, 30, 24, 56, Paint),
         part(13, 36, 18, 51, Glass),
-        part(8, 56, 28, 59, Metal),
+        part(8, 56, 28, 59, Roof),
         part(56, 20, 4, 28, Metal),
     ],
     wheels: &[wheel(16, 15), wheel(50, 9)],
@@ -87,7 +90,7 @@ const GIANT: Kind = Kind {
         part(44, 40, 30, 44, Paint),
         part(14, 40, 30, 70, Paint),
         part(17, 44, 24, 66, Glass),
-        part(12, 70, 34, 74, Metal),
+        part(12, 70, 34, 74, Roof),
         part(76, 24, 5, 38, Metal),
     ],
     wheels: &[wheel(21, 21), wheel(65, 14)],
@@ -154,6 +157,18 @@ pub const KINDS: [&Kind; 5] = [&CLASSIC, &GIANT, &SANTA_TRAILER, &BALE_TRAILER, 
 
 /// The kinds that can pull a trailer: the classic and the big tractor.
 const TRACTORS: [usize; 2] = [0, 1];
+/// The farm green livery, and how many paint jobs in five are that colour.
+pub const GREEN: usize = 1;
+const GREEN_IN_FIVE: u32 = 2;
+
+fn paint(rng: &mut Rng) -> usize {
+    if rng.below(5) < GREEN_IN_FIVE {
+        GREEN
+    } else {
+        [0, 2, 3, 4][rng.below(4) as usize]
+    }
+}
+
 /// The space between a trailer's drawbar and the tractor pulling it.
 pub const HITCH: i32 = 2;
 
@@ -180,13 +195,14 @@ impl Parade {
         for i in 0..count {
             // Every kind turns up early; after that, any may follow.
             let kind = if i < KINDS.len() { i } else { rng.below(KINDS.len() as u32) as usize };
-            let paint = rng.below(5) as usize;
-            entries.push(Entry { x, kind, paint });
+            // The first tractor you meet is a green one.
+            let colour = if i == 0 { GREEN } else { paint(&mut rng) };
+            entries.push(Entry { x, kind, paint: colour });
             x += i64::from(KINDS[kind].length);
             if KINDS[kind].towed {
                 let tractor = TRACTORS[rng.below(TRACTORS.len() as u32) as usize];
                 x += i64::from(HITCH);
-                entries.push(Entry { x, kind: tractor, paint: rng.below(5) as usize });
+                entries.push(Entry { x, kind: tractor, paint: paint(&mut rng) });
                 x += i64::from(KINDS[tractor].length);
             }
             x += i64::from(14 + rng.below(30) as i32);

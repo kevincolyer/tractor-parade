@@ -2,7 +2,7 @@
 //! exhaust and decorations. Everything moves.
 
 use crate::palette::{self, PAINT, Ramp};
-use crate::vehicles::{Entry, HITCH, KINDS, Kind, Material, Prop, Wheel};
+use crate::vehicles::{Entry, GREEN, HITCH, KINDS, Kind, Material, Prop, Wheel};
 use crate::video::{Frame, Rgb, WIDTH, rgb};
 
 pub const BULBS: [Rgb; 5] = [
@@ -34,8 +34,18 @@ fn body(f: &mut Frame, x: i32, y: i32, w: i32, h: i32, ramp: Ramp) {
     f.rect(x, y + h - 1, w, 1, palette::scale(ramp.bottom, 0.6));
 }
 
+/// The colours of a wheel's centre: light and shaded.
+type Rim = (Rgb, Rgb);
+const CREAM: Rim = (rgb(215, 195, 130), rgb(130, 110, 70));
+/// Green tractors have yellow wheels.
+const YELLOW: Rim = (rgb(255, 224, 30), rgb(180, 140, 0));
+
+fn rim(paint: usize) -> Rim {
+    if paint == GREEN { YELLOW } else { CREAM }
+}
+
 /// `turned` is how far the wheel's rim has travelled.
-fn wheel(f: &mut Frame, cx: i32, ground: i32, w: Wheel, turned: i64) {
+fn wheel(f: &mut Frame, cx: i32, ground: i32, w: Wheel, turned: i64, rim: Rim) {
     let (cy, r) = (ground - w.r, w.r);
     let angle = (turned.rem_euclid(100_000) as f32) / w.r as f32;
     let hub = r * r * 3 / 8;
@@ -53,9 +63,9 @@ fn wheel(f: &mut Frame, cx: i32, ground: i32, w: Wheel, turned: i64) {
             } else if d <= 2 {
                 rgb(80, 70, 60)
             } else if sector % 4 == 0 {
-                rgb(130, 110, 70)
+                rim.1
             } else {
-                rgb(215, 195, 130)
+                rim.0
             };
             f.put(cx + x, cy + y, colour);
         }
@@ -126,7 +136,7 @@ fn prop(f: &mut Frame, kind: Prop, x: i32, y: i32, ticks: u64, seed: i32) {
 /// A vehicle's wheels alone, to draw over a tractor passing underneath.
 pub fn wheels(f: &mut Frame, e: &Entry, left: i32, ground: i32, ticks: u64) {
     for &w in KINDS[e.kind].wheels {
-        wheel(f, left + w.x, ground, w, (ticks / 2) as i64);
+        wheel(f, left + w.x, ground, w, (ticks / 2) as i64, rim(e.paint));
     }
 }
 
@@ -161,8 +171,8 @@ pub fn player(f: &mut Frame, left: i32, ground: i32, turned: i64, ticks: u64) {
     body(f, left + 1, ground - 7, 16, 4, gold);
     body(f, left + 10, ground - 9, 7, 3, gold);
     f.rect(left + 13, ground - 12, 1, 3, rgb(150, 150, 165));
-    wheel(f, left + 5, ground, Wheel { x: 0, r: 4 }, turned);
-    wheel(f, left + 14, ground, Wheel { x: 0, r: 3 }, turned);
+    wheel(f, left + 5, ground, Wheel { x: 0, r: 4 }, turned, CREAM);
+    wheel(f, left + 14, ground, Wheel { x: 0, r: 3 }, turned, CREAM);
     // A headlamp, and one flashing light so that you can be found.
     f.put(left + 17, ground - 7, rgb(255, 255, 210));
     for n in 1..7 {
@@ -199,7 +209,7 @@ pub fn vehicle(f: &mut Frame, e: &Entry, left: i32, ground: i32, ticks: u64) {
         let h = p.high - p.low;
         match p.material {
             Material::Paint => body(f, x, y, p.w, h, paint),
-            Material::Metal => body(f, x, y, p.w, h, PAINT[4]),
+            Material::Metal | Material::Roof => body(f, x, y, p.w, h, PAINT[4]),
             Material::Glass => {
                 f.rect(x, y, p.w, h, rgb(60, 90, 130));
                 // The driver, lit from the dash, in a Santa hat.
@@ -226,7 +236,7 @@ pub fn vehicle(f: &mut Frame, e: &Entry, left: i32, ground: i32, ticks: u64) {
         }
     }
     for &w in kind.wheels {
-        wheel(f, left + w.x, ground, w, turned);
+        wheel(f, left + w.x, ground, w, turned, rim(e.paint));
     }
     for (i, &(what, x, low)) in kind.props.iter().enumerate() {
         prop(f, what, left + x, ground - low + shake, ticks, seed + i as i32);

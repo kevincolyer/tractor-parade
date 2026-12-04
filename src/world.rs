@@ -5,7 +5,7 @@
 //! the road does.
 
 use crate::input::Stick;
-use crate::vehicles::{KINDS, Parade};
+use crate::vehicles::{KINDS, Material, Parade};
 use crate::video::SUB;
 
 /// The tiny tractor's size, in pixels. It fits under every vehicle.
@@ -60,8 +60,9 @@ impl World {
     }
 
     /// Whether a tractor with its back at `x` and wheels at `y` (whole pixels)
-    /// would be inside any vehicle.
-    pub fn blocked(&self, x: i64, y: i64) -> bool {
+    /// would be inside any vehicle. A cab roof counts only for a tractor
+    /// coming down on to its top (`falling`).
+    pub fn blocked(&self, x: i64, y: i64, falling: bool) -> bool {
         if y < 0 {
             return true;
         }
@@ -71,16 +72,19 @@ impl World {
         entries[from..].iter().take_while(|e| e.x < x + TINY_W).any(|e| {
             KINDS[e.kind].parts.iter().any(|p| {
                 let left = e.x + i64::from(p.x);
-                x < left + i64::from(p.w)
-                    && x + TINY_W > left
-                    && y < i64::from(p.high)
-                    && y + TINY_H > i64::from(p.low)
+                let across = x < left + i64::from(p.w) && x + TINY_W > left;
+                let up = if p.material == Material::Roof {
+                    falling && y == i64::from(p.high) - 1
+                } else {
+                    y < i64::from(p.high) && y + TINY_H > i64::from(p.low)
+                };
+                across && up
             })
         })
     }
 
     fn standing(&self) -> bool {
-        self.at.y % SUB == 0 && self.blocked(self.at.x.div_euclid(SUB), self.at.y / SUB - 1)
+        self.at.y % SUB == 0 && self.blocked(self.at.x.div_euclid(SUB), self.at.y / SUB - 1, true)
     }
 
     pub fn tick(&mut self, stick: Stick) {
@@ -125,20 +129,20 @@ impl World {
         let most = (self.parade.length + BEYOND) * SUB;
         let to = (self.at.x + by).clamp(START * SUB, most);
         let (x, y) = (to.div_euclid(SUB), self.at.y.div_euclid(SUB));
-        if !self.hits(x, self.at.y) {
+        if !self.hits(x, self.at.y, false) {
             self.at.x = to;
         } else if self.grounded {
             // Up and over a small ledge.
-            if let Some(up) = (1..=STEP).find(|up| !self.blocked(x, y + up)) {
+            if let Some(up) = (1..=STEP).find(|up| !self.blocked(x, y + up, false)) {
                 self.at = Pos { x: to, y: (y + up) * SUB };
             }
         }
     }
 
     /// Whether the tractor at column `x` and exact height `y` would overlap.
-    fn hits(&self, x: i64, y: i64) -> bool {
+    fn hits(&self, x: i64, y: i64, falling: bool) -> bool {
         let low = y.div_euclid(SUB);
-        self.blocked(x, low) || (y % SUB != 0 && self.blocked(x, low + 1))
+        self.blocked(x, low, falling) || (y % SUB != 0 && self.blocked(x, low + 1, falling))
     }
 
     fn fall(&mut self) {
@@ -152,7 +156,7 @@ impl World {
         while left != 0 {
             let step = left.clamp(-SUB, SUB);
             let to = self.at.y + step;
-            if self.hits(x, to) {
+            if self.hits(x, to, step < 0) {
                 // Rest on top, or stop under what was bumped.
                 self.at.y = if step < 0 {
                     (to.div_euclid(SUB) + 1) * SUB
@@ -273,6 +277,25 @@ mod tests {
     }
 
     #[test]
+    fn the_cab_overhang_does_not_catch_a_jump_from_behind() {
+        for kind in 0..2 {
+            let k = KINDS[kind];
+            let roof = k.parts.iter().find(|p| p.material == Material::Roof).unwrap();
+            // The cab's back wall, and the deck behind it.
+            let cab = k.parts.iter().find(|p| p.high == roof.low).unwrap();
+            let mut w = single(kind);
+            put(&mut w, i64::from(cab.x) - TINY_W, i64::from(cab.low));
+            for _ in 0..90 {
+                w.tick(Stick { right: w.at.y > i64::from(roof.high) * SUB, fire: true, ..IDLE });
+                if w.grounded && w.at.y > i64::from(cab.low) * SUB {
+                    break;
+                }
+            }
+            assert_eq!(w.at.y, i64::from(roof.high) * SUB, "kind {kind}: {:?}", w.at);
+        }
+    }
+
+    #[test]
     fn driving_off_the_edge_falls_to_the_road() {
         let mut w = single(2);
         put(&mut w, 40, 24);
@@ -294,7 +317,7 @@ mod tests {
                 stick = Stick { right, left: !right, fire: rng.below(2) == 0, ..IDLE };
             }
             w.tick(stick);
-            assert!(!w.hits(w.at.x.div_euclid(SUB), w.at.y), "tick {t}: {:?}", w.at);
+            assert!(!w.hits(w.at.x.div_euclid(SUB), w.at.y, false), "tick {t}: {:?}", w.at);
             climbed = climbed.max(w.at.y / SUB);
         }
         assert!(climbed > 40, "never got high: {climbed}");
