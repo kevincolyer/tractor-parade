@@ -197,3 +197,5 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
 - Play-test of stage 2: "most things are really good". Changed: wheels turn at one steady
   speed; the near crowd shows its backs; a crowd facing us stands across the road on the
   scenery layer; viaduct and landmark captions removed.
+- Further play-test: centre line moved under the vehicles; near crowd rows given their own
+  screen-pixel layers to stop judder; roadside wall and chimney smoke no longer flicker.

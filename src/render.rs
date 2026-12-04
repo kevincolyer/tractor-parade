@@ -50,7 +50,7 @@ impl Renderer {
         frame.shift = along.rem_euclid(SUB);
         scenery::draw(frame, along.div_euclid(SUB), game.ticks);
         self.parade(frame, scroll, game.ticks);
-        self.crowd(frame, scroll, game.ticks);
+        self.crowd(frame, exact, game.ticks);
         self.scanner(frame, scroll);
         if game.paused {
             frame.text(&self.font, W / 2 - 24, H / 2, "PAUSED", WHITE);
@@ -80,10 +80,11 @@ impl Renderer {
     fn parade(&self, f: &mut Frame, scroll: i64, ticks: u64) {
         f.rect(0, ROAD_TOP, W, CROWD_TOP - ROAD_TOP, rgb(34, 32, 40));
         f.rect(0, ROAD_TOP, W, 1, rgb(80, 76, 90));
-        for (x, _) in visible(scroll, 32) {
-            f.rect(x, CROWD_TOP - 3, 14, 1, rgb(120, 118, 100));
-        }
         let ground = CROWD_TOP - 6;
+        // The centre line runs underneath the vehicles.
+        for (x, _) in visible(scroll, 32) {
+            f.rect(x, ground - 3, 14, 1, rgb(120, 118, 100));
+        }
         let length = self.parade.length;
         let from = scroll.rem_euclid(length);
         for e in &self.parade.entries {
@@ -98,22 +99,31 @@ impl Renderer {
     }
 
     /// Two rows of spectators with their backs to us, nearer than the parade.
-    fn crowd(&self, f: &mut Frame, scroll: i64, ticks: u64) {
+    /// `exact` is the scroll in 1/SUB of a pixel.
+    fn crowd(&self, f: &mut Frame, exact: i64, ticks: u64) {
         f.rect(0, CROWD_TOP, W, H - CROWD_TOP, rgb(14, 12, 22));
-        // A barrier rope between them and the road.
-        for (x, _) in visible(scroll * 5 / 4, 40) {
-            f.rect(x, CROWD_TOP, 2, 8, rgb(150, 150, 165));
-            f.rect(x, CROWD_TOP + 2, 40, 1, rgb(170, 60, 60));
-        }
-        for (row, (speed, y, spacing, shade)) in
-            [(5, CROWD_TOP + 8, 17, 0.7), (6, CROWD_TOP + 22, 19, 1.0)].into_iter().enumerate()
+        // Six and eight fifths of the parade's pace: whole screen pixels a
+        // tick at 5×, so that neither row judders.
+        for (row, (fifths, y, spacing, shade)) in
+            [(6, CROWD_TOP + 8, 17, 0.7), (8, CROWD_TOP + 22, 19, 1.0)].into_iter().enumerate()
         {
-            for (x, i) in visible(scroll * speed / 4 + row as i64 * 7, spacing) {
-                let h = hash(i * 2 + row as i64);
-                // Some are children.
-                let short = if h % 7 == 0 { 7 } else { (h >> 8) as i32 % 4 };
-                crowd::spectator(f, x, y + short, h, ticks, shade);
-            }
+            let along = exact * fifths / 5;
+            let whole = along.div_euclid(SUB);
+            f.on_near(row, along.rem_euclid(SUB), |f| {
+                if row == 0 {
+                    // A barrier rope between the crowd and the road.
+                    for (x, _) in visible(whole, 40) {
+                        f.rect(x, CROWD_TOP, 2, 8, rgb(150, 150, 165));
+                        f.rect(x, CROWD_TOP + 2, 40, 1, rgb(170, 60, 60));
+                    }
+                }
+                for (x, i) in visible(whole + row as i64 * 7, spacing) {
+                    let h = hash(i * 2 + row as i64);
+                    // Some are children.
+                    let short = if h % 7 == 0 { 7 } else { (h >> 8) as i32 % 4 };
+                    crowd::spectator(f, x, y + short, h, ticks, shade);
+                }
+            });
         }
     }
 

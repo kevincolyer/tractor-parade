@@ -351,6 +351,8 @@ Get the core loop playable and fun (stage 5) before spending time on polish.
 
 ## 6. Lessons from earlier games
 
+- Take patterns and animation timing from world positions, never screen columns, or they
+  flicker as the view scrolls.
 - Slow parallax layers judder if drawn at game-pixel positions. Compose them as separate
   layers that slide by whole screen pixels (Tractor Parade's `video.rs`).
 - A still star field behind a scrolling scene breaks the sense of movement: make stars twinkle.

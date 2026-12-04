@@ -36,8 +36,11 @@ pub const SUB: i64 = 1280;
 /// The middle layer is a column wider than the picture, so it can slide.
 const MID_W: usize = WIDTH + 1;
 
-/// Three layers, put together as they are scaled to the window. The middle one
-/// slides by whole *screen* pixels, so slow scenery moves without juddering.
+/// Sliding layers in front of the front layer, one for each row of the crowd.
+pub const NEAR: usize = 2;
+
+/// Layers put together as they are scaled to the window. The middle and near
+/// ones slide by whole *screen* pixels, so they move without juddering.
 pub struct Frame {
     /// The front layer, which most drawing goes to.
     pub pix: Vec<Rgb>,
@@ -45,6 +48,8 @@ pub struct Frame {
     mid: Vec<Rgb>,
     /// How far left the middle layer is slid, in 1/SUB of a game pixel.
     pub shift: i64,
+    near: [Vec<Rgb>; NEAR],
+    near_shift: [i64; NEAR],
 }
 
 impl Frame {
@@ -54,6 +59,8 @@ impl Frame {
             back: vec![0; WIDTH * HEIGHT],
             mid: vec![CLEAR; MID_W * HEIGHT],
             shift: 0,
+            near: std::array::from_fn(|_| vec![CLEAR; WIDTH * HEIGHT]),
+            near_shift: [0; NEAR],
         }
     }
 
@@ -61,6 +68,16 @@ impl Frame {
     pub fn clear_layers(&mut self) {
         self.pix.fill(CLEAR);
         self.mid.fill(CLEAR);
+        self.near.iter_mut().for_each(|l| l.fill(CLEAR));
+    }
+
+    /// Draw on near layer `n` (higher is nearer), slid left by `shift`, which
+    /// is under one game pixel, in 1/SUB.
+    pub fn on_near(&mut self, n: usize, shift: i64, draw: impl FnOnce(&mut Self)) {
+        self.near_shift[n] = shift;
+        std::mem::swap(&mut self.pix, &mut self.near[n]);
+        draw(self);
+        std::mem::swap(&mut self.pix, &mut self.near[n]);
     }
 
     /// Fill a rectangle of the middle layer, clipped.
@@ -189,7 +206,12 @@ impl Frame {
         }
         // Which game column each screen column shows, in the still layers and
         // in the middle one, which is slid by whole screen pixels.
-        let slide = (self.shift * dw as i64 / (WIDTH as i64 * SUB)) as usize;
+        let screen = |shift: i64| (shift * dw as i64 / (WIDTH as i64 * SUB)) as usize;
+        let slide = screen(self.shift);
+        let near_maps: [Vec<usize>; NEAR] = std::array::from_fn(|n| {
+            let slide = screen(self.near_shift[n]);
+            (0..dw).map(|x| ((x + slide) * WIDTH / dw).min(WIDTH - 1)).collect()
+        });
         let xmap: Vec<(usize, usize)> = (0..dw)
             .map(|x| (x * WIDTH / dw, ((x + slide) * WIDTH / dw).min(WIDTH)))
             .collect();
@@ -201,8 +223,12 @@ impl Frame {
             let back = &self.back[sy * WIDTH..(sy + 1) * WIDTH];
             let mid = &self.mid[sy * MID_W..(sy + 1) * MID_W];
             let row = (oy + y) * ow + ox;
-            for (d, &(x, mx)) in out[row..row + dw].iter_mut().zip(&xmap) {
-                *d = if front[x] != CLEAR {
+            let near: [&[Rgb]; NEAR] = std::array::from_fn(|n| &self.near[n][sy * WIDTH..(sy + 1) * WIDTH]);
+            for (i, (d, &(x, mx))) in out[row..row + dw].iter_mut().zip(&xmap).enumerate() {
+                let nearest = (0..NEAR).rev().map(|n| near[n][near_maps[n][i]]).find(|&c| c != CLEAR);
+                *d = if let Some(c) = nearest {
+                    c
+                } else if front[x] != CLEAR {
                     front[x]
                 } else if mid[mx] != CLEAR {
                     mid[mx]
@@ -262,6 +288,19 @@ mod tests {
             let edge = out[..1920].iter().position(|&p| p == 7);
             assert_eq!(edge, Some(500 - step as usize));
         }
+    }
+
+    #[test]
+    fn near_layers_cover_the_front_and_slide_by_screen_pixels() {
+        let mut f = Frame::new();
+        f.clear_layers();
+        f.pix.fill(1);
+        let mut out = vec![0u32; 1920 * 1080];
+        // Three fifths of a game pixel is three screen pixels at 5×.
+        f.on_near(0, SUB * 3 / 5, |f| f.rect(100, 0, 50, HEIGHT as i32, 7));
+        f.scale_into(&mut out, 1920, 1080);
+        assert_eq!(out[..1920].iter().position(|&p| p == 7), Some(497));
+        assert_eq!(out[0], 1);
     }
 
     #[test]

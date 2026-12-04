@@ -107,7 +107,7 @@ fn chimney(f: &mut Frame, x: i32, y: i32, ticks: u64) {
     r(f, x + 1, y - 3, 2, 3, rgb(130, 70, 50));
     r(f, x + 4, y - 3, 2, 3, rgb(130, 70, 50));
     for puff in 0..4 {
-        let age = ((ticks / 3 + puff * 12 + x.unsigned_abs() as u64) % 48) as i32;
+        let age = ((ticks / 3 + puff * 12 + y.unsigned_abs() as u64 * 5) % 48) as i32;
         let shade = 70 - age as u8;
         let size = 1 + age / 16;
         r(f, x + 1 + age / 3, y - 5 - age / 3, size, size, rgb(shade, shade, shade + 20));
@@ -165,8 +165,22 @@ fn hills(f: &mut Frame, offset: i64) {
         r(f, x, top as i32, 1, FOOT - top as i32, rgb(16, 20, 38));
         r(f, x, top as i32, 1, 1, rgb(40, 48, 76));
         r(f, x, BASE, 1, FOOT - BASE, rgb(18, 26, 34));
-        // A dry-stone wall along the roadside.
-        r(f, x, 148, 1, 10, if (world as i32 / 5 + x % 2) % 3 == 0 { rgb(40, 38, 46) } else { rgb(56, 52, 58) });
+        // A dry-stone wall along the roadside. Its stones are fixed to the
+        // route, not the screen, so they do not flicker as it scrolls.
+        let column = world as i64;
+        for course in 0..3 {
+            let along = column + course * 4;
+            let joint = along % 9 == 0;
+            let shade = if joint {
+                rgb(36, 34, 42)
+            } else if (along / 9 + course) % 3 == 0 {
+                rgb(48, 45, 52)
+            } else {
+                rgb(56, 52, 58)
+            };
+            r(f, x, 148 + course as i32 * 3, 1, 3, shade);
+        }
+        r(f, x, 157, 1, 1, rgb(36, 34, 42));
     }
 }
 
