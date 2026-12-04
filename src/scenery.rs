@@ -1,6 +1,7 @@
 //! Lancashire behind the parade: moorland, stone terraces and local landmarks,
 //! all drawn on the sliding middle layer.
 
+use crate::crowd;
 use crate::tractors::BULBS;
 use crate::video::{Frame, Rgb, WIDTH, rgb};
 
@@ -16,7 +17,6 @@ pub enum Place {
     RankenArms,
     Chapel,
     TurtonTower,
-    Viaduct,
     Moor,
 }
 
@@ -29,30 +29,18 @@ impl Place {
             Place::RankenArms => 150,
             Place::Chapel => 120,
             Place::TurtonTower => 110,
-            Place::Viaduct => 160,
             Place::Moor => 70,
         }
     }
 
-    pub fn name(self) -> Option<&'static str> {
-        match self {
-            Place::DarwenTower => Some("DARWEN TOWER"),
-            Place::DogInn => Some("THE DOG INN, BELTHORN"),
-            Place::RankenArms => Some("THE RANKEN ARMS, HODDLESDEN"),
-            Place::Chapel => Some("PICKUP BANK CHAPEL, HODDLESDEN"),
-            Place::TurtonTower => Some("TURTON TOWER"),
-            Place::Viaduct => Some("ENTWISTLE VIADUCT"),
-            Place::Terrace | Place::Moor => None,
-        }
-    }
 }
 
 use Place::*;
 
 /// The route, in order. It repeats.
-pub const ROUTE: [Place; 15] = [
+pub const ROUTE: [Place; 14] = [
     Terrace, DogInn, Moor, Terrace, DarwenTower, Terrace, RankenArms, Terrace, Moor, Chapel,
-    Terrace, TurtonTower, Moor, Viaduct, Moor,
+    Terrace, TurtonTower, Moor, Moor,
 ];
 
 pub fn route_length() -> i64 {
@@ -349,31 +337,6 @@ fn turton_tower(f: &mut Frame, x: i32, ticks: u64) {
     }
 }
 
-fn viaduct(f: &mut Frame, x: i32, ticks: u64) {
-    r(f, x, 90, 160, 5, rgb(104, 88, 84));
-    r(f, x, 88, 160, 2, rgb(130, 112, 100));
-    for pier in 0..5 {
-        let px = x + pier * 38;
-        stonework(f, px, 95, 8, 33, STONE);
-        for row in 0..7 {
-            let reach = (7 - row) * (7 - row) / 4;
-            r(f, px + 8, 95 + row, reach, 1, STONE);
-            r(f, px + 38 - reach, 95 + row, reach, 1, STONE);
-        }
-    }
-    // A lit train crosses now and then.
-    let train = (ticks % 600) as i32 / 2 - 60;
-    for car in 0..3 {
-        let cx = train + car * 22;
-        if (0..140).contains(&cx) {
-            r(f, x + cx, 80, 20, 8, rgb(60, 40, 90));
-            for w in 0..4 {
-                r(f, x + cx + 2 + w * 5, 82, 3, 3, LIT);
-            }
-        }
-    }
-}
-
 /// A bare tree on the open moor.
 fn moor(f: &mut Frame, x: i32, ticks: u64) {
     let sway = i32::from(ticks % 140 < 70);
@@ -394,20 +357,10 @@ pub fn draw(f: &mut Frame, offset: i64, ticks: u64) {
             RankenArms => ranken_arms(f, x, ticks),
             Chapel => chapel(f, x, ticks),
             TurtonTower => turton_tower(f, x, ticks),
-            Viaduct => viaduct(f, x, ticks),
             Moor => moor(f, x, ticks),
         }
     }
-}
-
-/// The landmark nearest the middle of the screen, if one is well in view.
-pub fn landmark(offset: i64) -> Option<&'static str> {
-    on_screen(offset)
-        .into_iter()
-        .map(|(p, x)| (p, (i64::from(x) + p.width() / 2 - WIDTH as i64 / 2).abs()))
-        .filter(|&(p, away)| p.name().is_some() && away < 100)
-        .min_by_key(|&(_, away)| away)
-        .and_then(|(p, _)| p.name())
+    crowd::far_side(f, offset, route_length(), ticks);
 }
 
 #[cfg(test)]
@@ -415,10 +368,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_required_landmark_is_on_the_route_and_gets_named() {
-        let named: Vec<&str> = (0..route_length()).filter_map(landmark).collect();
+    fn every_required_landmark_is_on_the_route() {
         for p in [DarwenTower, DogInn, RankenArms, Chapel] {
-            assert!(named.contains(&p.name().unwrap()), "{p:?}");
+            assert!(ROUTE.contains(&p), "{p:?}");
         }
     }
 

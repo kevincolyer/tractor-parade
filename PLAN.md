@@ -91,14 +91,14 @@ and hazards. Draft: three years to start (80, 90, then 100 vehicles).
 Behind the parade, a slower parallax layer of local Lancashire scenery: terraces, stone
 houses lit for Christmas, moorland, and landmarks.
 
-**Landmarks that must appear** (each recognisable, with its name shown as it passes):
+**Landmarks that must appear** (each recognisable, with no captions):
 
 - Darwen Tower
 - The Dog Inn, Belthorn
 - The Ranken Arms, Hoddlesden
 - Pickup Bank Chapel, Hoddlesden
 
-Also, unless struck out: Turton Tower and Entwistle viaduct. No Peel Tower and no reservoirs.
+Also Turton Tower. No Entwistle viaduct, Peel Tower or reservoirs. The user may add more later.
 Draw the required four from reference photos supplied by the user where possible. Every
 year's route includes all four.
 
@@ -194,3 +194,6 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
   (`scenery.rs`), and an animated crowd (`crowd.rs`). Everything moves. Checked by tests and
   headless shots; not yet seen by the user. The route order is invented and repeats. The
   combine is still to come.
+- Play-test of stage 2: "most things are really good". Changed: wheels turn at one steady
+  speed; the near crowd shows its backs; a crowd facing us stands across the road on the
+  scenery layer; viaduct and landmark captions removed.

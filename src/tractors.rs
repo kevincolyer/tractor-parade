@@ -34,7 +34,7 @@ fn body(f: &mut Frame, x: i32, y: i32, w: i32, h: i32, ramp: Ramp) {
     f.rect(x, y + h - 1, w, 1, palette::scale(ramp.bottom, 0.6));
 }
 
-/// `turned` is how far the road has gone by, which turns the wheel.
+/// `turned` is how far the wheel's rim has travelled.
 fn wheel(f: &mut Frame, cx: i32, ground: i32, w: Wheel, turned: i64) {
     let (cy, r) = (ground - w.r, w.r);
     let angle = (turned.rem_euclid(100_000) as f32) / w.r as f32;
@@ -124,7 +124,9 @@ fn prop(f: &mut Frame, kind: Prop, x: i32, y: i32, ticks: u64, seed: i32) {
 }
 
 /// Draw one vehicle with its back at screen column `left`.
-pub fn vehicle(f: &mut Frame, e: &Entry, left: i32, ground: i32, turned: i64, ticks: u64) {
+pub fn vehicle(f: &mut Frame, e: &Entry, left: i32, ground: i32, ticks: u64) {
+    // The parade rolls at its own steady pace, however the view is moving.
+    let turned = (ticks / 2) as i64;
     let kind: &Kind = KINDS[e.kind];
     if left > WIDTH as i32 + 8 || left + kind.length < -8 {
         return;

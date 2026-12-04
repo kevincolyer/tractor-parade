@@ -52,10 +52,6 @@ impl Renderer {
         self.parade(frame, scroll, game.ticks);
         self.crowd(frame, scroll, game.ticks);
         self.scanner(frame, scroll);
-        if let Some(name) = scenery::landmark(along.div_euclid(SUB)) {
-            let x = (W - name.len() as i32 * 8) / 2;
-            frame.text(&self.font, x, PARADE_TOP + 3, name, AMBER);
-        }
         if game.paused {
             frame.text(&self.font, W / 2 - 24, H / 2, "PAUSED", WHITE);
         }
@@ -95,13 +91,13 @@ impl Renderer {
             for lap in [0, length] {
                 let left = e.x + lap - from;
                 if (-100..i64::from(W)).contains(&left) {
-                    tractors::vehicle(f, e, left as i32, ground, scroll, ticks);
+                    tractors::vehicle(f, e, left as i32, ground, ticks);
                 }
             }
         }
     }
 
-    /// Two rows of spectators, slightly nearer than the parade.
+    /// Two rows of spectators with their backs to us, nearer than the parade.
     fn crowd(&self, f: &mut Frame, scroll: i64, ticks: u64) {
         f.rect(0, CROWD_TOP, W, H - CROWD_TOP, rgb(14, 12, 22));
         // A barrier rope between them and the road.
