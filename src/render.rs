@@ -81,8 +81,10 @@ impl Renderer {
         f.rect(0, ROAD_TOP, W, CROWD_TOP - ROAD_TOP, rgb(34, 32, 40));
         f.rect(0, ROAD_TOP, W, 1, rgb(80, 76, 90));
         let ground = CROWD_TOP - 6;
-        // The centre line runs underneath the vehicles.
-        for (x, _) in visible(scroll, 32) {
+        // The centre line runs underneath the vehicles. They are driving
+        // forward, so it passes left under them at the speed their wheels turn,
+        // on top of any movement of the view.
+        for (x, _) in visible(scroll + (ticks / 2) as i64, 32) {
             f.rect(x, ground - 3, 14, 1, rgb(120, 118, 100));
         }
         let length = self.parade.length;
