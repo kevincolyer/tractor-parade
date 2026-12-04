@@ -69,7 +69,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let script = inputs.iter().map(|a| parse_hold(a)).collect::<Result<Vec<_>, _>>()?;
     let frame = simulate(ticks, &script);
     let mut out = format!("P6 {WIDTH} {HEIGHT} 255\n").into_bytes();
-    for &p in &frame.pix {
+    let mut pix = vec![0; WIDTH * HEIGHT];
+    frame.scale_into(&mut pix, WIDTH, HEIGHT);
+    for p in pix {
         out.extend_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, p as u8]);
     }
     std::fs::write(path, out).map_err(|e| format!("{path}: {e}"))
@@ -91,7 +93,7 @@ mod tests {
     #[test]
     fn scripted_input_changes_the_picture_reproducibly() {
         let right = [Hold { key: KeyCode::ArrowRight, from: 0, to: 40 }];
-        assert_eq!(simulate(60, &right).pix, simulate(60, &right).pix);
-        assert_ne!(simulate(60, &right).pix, simulate(60, &[]).pix);
+        assert!(simulate(60, &right).pix == simulate(60, &right).pix);
+        assert!(simulate(60, &right).pix != simulate(60, &[]).pix);
     }
 }

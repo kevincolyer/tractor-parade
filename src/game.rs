@@ -2,9 +2,7 @@
 //! and can be driven with left and right.
 
 use crate::input::Input;
-
-/// Scroll positions are in 1/256 of a pixel.
-pub const SUB: i64 = 256;
+use crate::video::SUB;
 
 /// The parade's own pace, and the extra from driving, per tick.
 const PARADE: i64 = SUB / 2;

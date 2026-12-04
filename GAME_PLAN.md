@@ -351,6 +351,10 @@ Get the core loop playable and fun (stage 5) before spending time on polish.
 
 ## 6. Lessons from earlier games
 
+- Slow parallax layers judder if drawn at game-pixel positions. Compose them as separate
+  layers that slide by whole screen pixels (Tractor Parade's `video.rs`).
+- A still star field behind a scrolling scene breaks the sense of movement: make stars twinkle.
+
 - An inactive player 2 still had lives, so 1-player games never ended. Give unused players
   0 lives, and add a soak test that checks a game *can* reach game over.
 - Turning mid-step snapped the smooth renderer back (§4.5).

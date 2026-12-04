@@ -2,9 +2,9 @@
 //! here are placeholders to judge layout and motion by.
 
 use crate::font::Font;
-use crate::game::{Game, SUB};
+use crate::game::Game;
 use crate::palette::{self, AMBER, PAINT, SKY, WHITE};
-use crate::video::{Frame, HEIGHT, Rgb, WIDTH, rgb};
+use crate::video::{Frame, HEIGHT, Rgb, SUB, WIDTH, rgb};
 
 const W: i32 = WIDTH as i32;
 const H: i32 = HEIGHT as i32;
@@ -19,7 +19,9 @@ pub struct Renderer {
 
 /// A cheap fixed scatter, for stars and variety.
 fn hash(n: i64) -> u32 {
-    (n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_shr(32) as u32
+    let mut x = (n as u64).wrapping_add(1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    (x >> 32) as u32
 }
 
 /// The left edges and indices of items `spacing` apart that may be on screen
@@ -35,9 +37,12 @@ impl Renderer {
     }
 
     pub fn draw(&mut self, game: &Game, frame: &mut Frame, alpha: f32) {
-        let scroll = game.scroll_at(alpha) / SUB;
-        self.sky(frame);
-        self.scenery(frame, scroll);
+        let exact = game.scroll_at(alpha);
+        let scroll = exact / SUB;
+        frame.clear_layers();
+        self.sky(frame, game.ticks);
+        // Two fifths of the parade's pace: a screen pixel a tick at 5×.
+        self.scenery(frame, exact * 2 / 5);
         self.parade(frame, scroll);
         self.crowd(frame, scroll, game.ticks);
         self.scanner(frame, scroll);
@@ -46,31 +51,41 @@ impl Renderer {
         }
     }
 
-    fn sky(&self, f: &mut Frame) {
+    /// Still sky with stars that stay put and twinkle.
+    fn sky(&self, f: &mut Frame, ticks: u64) {
         for y in PARADE_TOP..ROAD_TOP {
             let t = (y - PARADE_TOP) as f32 / (ROAD_TOP - PARADE_TOP) as f32;
-            f.rect(0, y, W, 1, palette::lerp(SKY.top, SKY.bottom, t));
+            let start = y as usize * WIDTH;
+            f.back[start..start + WIDTH].fill(palette::lerp(SKY.top, SKY.bottom, t));
         }
         for n in 0..70 {
             let h = hash(n);
-            let (x, y) = ((h % WIDTH as u32) as i32, PARADE_TOP + (h >> 12) as i32 % 60);
-            f.put(x, y, rgb(170, 180, 220));
+            let x = h as usize % WIDTH;
+            let y = (PARADE_TOP + (h >> 12) as i32 % 70) as usize;
+            // Each star has its own pace and place in the cycle.
+            let period = 50 + u64::from(h >> 20) % 110;
+            let phase = ((ticks + u64::from(h >> 4)) % period) as f32 / period as f32;
+            let glow = 0.5 - 0.5 * (phase * std::f32::consts::TAU).cos();
+            let i = y * WIDTH + x;
+            f.back[i] = palette::lerp(f.back[i], rgb(235, 240, 255), 0.15 + 0.85 * glow * glow);
         }
     }
 
-    /// Distant houses with lit windows, at a quarter of the parade's speed.
-    fn scenery(&self, f: &mut Frame, scroll: i64) {
-        for (x, i) in visible(scroll / 4, 44) {
+    /// Distant houses with lit windows, on the sliding middle layer. `exact`
+    /// is how far they have scrolled, in 1/SUB of a pixel.
+    fn scenery(&self, f: &mut Frame, exact: i64) {
+        f.shift = exact.rem_euclid(SUB);
+        for (x, i) in visible(exact.div_euclid(SUB), 44) {
             let h = hash(i);
             let height = 20 + (h % 18) as i32;
             let top = ROAD_TOP - height;
-            f.rect(x, top, 40, height, rgb(22, 20, 40));
+            f.mid_rect(x, top, 40, height, rgb(22, 20, 40));
             for step in 0..6 {
-                f.rect(x + step * 3, top - step - 1, 40 - step * 6, 1, rgb(34, 28, 52));
+                f.mid_rect(x + step * 3, top - step - 1, 40 - step * 6, 1, rgb(34, 28, 52));
             }
             for w in 0..3 {
                 if h >> (8 + w) & 1 == 1 {
-                    f.rect(x + 6 + w * 11, top + 6, 5, 6, rgb(235, 180, 80));
+                    f.mid_rect(x + 6 + w * 11, top + 6, 5, 6, rgb(235, 180, 80));
                 }
             }
         }

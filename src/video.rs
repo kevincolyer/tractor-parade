@@ -26,15 +26,58 @@ fn fit(ow: usize, oh: usize) -> (usize, usize) {
     (dw, dh)
 }
 
+/// A pixel of the front or middle layer that lets what is behind show through.
+pub const CLEAR: Rgb = 0xFF00_0000;
+
+/// Steps in a game pixel, for placing the middle layer. A multiple of 5, so
+/// that a screen pixel at 5× is a whole number of steps.
+pub const SUB: i64 = 1280;
+
+/// The middle layer is a column wider than the picture, so it can slide.
+const MID_W: usize = WIDTH + 1;
+
+/// Three layers, put together as they are scaled to the window. The middle one
+/// slides by whole *screen* pixels, so slow scenery moves without juddering.
 pub struct Frame {
+    /// The front layer, which most drawing goes to.
     pub pix: Vec<Rgb>,
+    pub back: Vec<Rgb>,
+    mid: Vec<Rgb>,
+    /// How far left the middle layer is slid, in 1/SUB of a game pixel.
+    pub shift: i64,
 }
 
 impl Frame {
     pub fn new() -> Self {
         Self {
             pix: vec![0; WIDTH * HEIGHT],
+            back: vec![0; WIDTH * HEIGHT],
+            mid: vec![CLEAR; MID_W * HEIGHT],
+            shift: 0,
         }
+    }
+
+    /// Empty the front and middle layers.
+    pub fn clear_layers(&mut self) {
+        self.pix.fill(CLEAR);
+        self.mid.fill(CLEAR);
+    }
+
+    /// Fill a rectangle of the middle layer, clipped.
+    pub fn mid_rect(&mut self, x: i32, y: i32, w: i32, h: i32, c: Rgb) {
+        let (x0, x1) = (x.clamp(0, MID_W as i32), (x + w).clamp(0, MID_W as i32));
+        for row in y.max(0)..(y + h).min(HEIGHT as i32) {
+            let start = row as usize * MID_W;
+            self.mid[start + x0 as usize..start + x1.max(x0) as usize].fill(c);
+        }
+    }
+
+    /// What shows at a place in the front layer, looking through clear pixels.
+    fn seen(&self, x: usize, y: usize) -> Rgb {
+        [self.pix[y * WIDTH + x], self.mid[y * MID_W + x]]
+            .into_iter()
+            .find(|&c| c != CLEAR)
+            .unwrap_or(self.back[y * WIDTH + x])
     }
 
     #[inline]
@@ -58,7 +101,7 @@ impl Frame {
     pub fn blend(&mut self, x: i32, y: i32, c: Rgb, a: f32) {
         if (0..WIDTH as i32).contains(&x) && (0..HEIGHT as i32).contains(&y) {
             let i = y as usize * WIDTH + x as usize;
-            self.pix[i] = palette::lerp(self.pix[i], c, a);
+            self.pix[i] = palette::lerp(self.seen(x as usize, y as usize), c, a);
         }
     }
 
@@ -76,7 +119,7 @@ impl Frame {
     pub fn add(&mut self, x: i32, y: i32, c: Rgb) {
         if (0..WIDTH as i32).contains(&x) && (0..HEIGHT as i32).contains(&y) {
             let i = y as usize * WIDTH + x as usize;
-            self.pix[i] = palette::add(self.pix[i], c);
+            self.pix[i] = palette::add(self.seen(x as usize, y as usize), c);
         }
     }
 
@@ -144,23 +187,28 @@ impl Frame {
             out[y * ow..y * ow + ox].fill(0);
             out[y * ow + ox + dw..(y + 1) * ow].fill(0);
         }
-        let int_x = dw % WIDTH == 0;
-        let xmap: Vec<usize> = if int_x { Vec::new() } else { (0..dw).map(|x| x * WIDTH / dw).collect() };
-        // Scale each source row once, then copy it down for the repeated rows.
+        // Which game column each screen column shows, in the still layers and
+        // in the middle one, which is slid by whole screen pixels.
+        let slide = (self.shift * dw as i64 / (WIDTH as i64 * SUB)) as usize;
+        let xmap: Vec<(usize, usize)> = (0..dw)
+            .map(|x| (x * WIDTH / dw, ((x + slide) * WIDTH / dw).min(WIDTH)))
+            .collect();
+        // Compose each source row once, then copy it down for the repeated rows.
         let mut y = 0;
         while y < dh {
             let sy = y * HEIGHT / dh;
-            let src = &self.pix[sy * WIDTH..(sy + 1) * WIDTH];
+            let front = &self.pix[sy * WIDTH..(sy + 1) * WIDTH];
+            let back = &self.back[sy * WIDTH..(sy + 1) * WIDTH];
+            let mid = &self.mid[sy * MID_W..(sy + 1) * MID_W];
             let row = (oy + y) * ow + ox;
-            let dst = &mut out[row..row + dw];
-            if int_x {
-                for (d, &c) in dst.chunks_exact_mut(dw / WIDTH).zip(src) {
-                    d.fill(c);
-                }
-            } else {
-                for (d, &sx) in dst.iter_mut().zip(&xmap) {
-                    *d = src[sx];
-                }
+            for (d, &(x, mx)) in out[row..row + dw].iter_mut().zip(&xmap) {
+                *d = if front[x] != CLEAR {
+                    front[x]
+                } else if mid[mx] != CLEAR {
+                    mid[mx]
+                } else {
+                    back[x]
+                };
             }
             let mut y2 = y + 1;
             while y2 < dh && y2 * HEIGHT / dh == sy {
@@ -199,6 +247,21 @@ mod tests {
         let at = |x: usize, y: usize| out[y * 1280 + x];
         assert_eq!([at(63, 360), at(64, 360), at(1215, 360), at(1216, 360)], [0, 0xFFFFFF, 0xFFFFFF, 0]);
         assert_eq!([at(640, 35), at(640, 36), at(640, 683), at(640, 684)], [0, 0xFFFFFF, 0xFFFFFF, 0]);
+    }
+
+    #[test]
+    fn the_middle_layer_slides_one_screen_pixel_at_a_time() {
+        let mut f = Frame::new();
+        f.clear_layers();
+        f.mid_rect(100, 0, 50, HEIGHT as i32, 7);
+        let mut out = vec![0u32; 1920 * 1080];
+        // A fifth of a game pixel a step is one screen pixel at 5×.
+        for step in 0..=5 {
+            f.shift = step * SUB / 5;
+            f.scale_into(&mut out, 1920, 1080);
+            let edge = out[..1920].iter().position(|&p| p == 7);
+            assert_eq!(edge, Some(500 - step as usize));
+        }
     }
 
     #[test]

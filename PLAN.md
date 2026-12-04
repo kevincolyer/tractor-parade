@@ -184,3 +184,6 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
 - Reference photos are in `reference/` (not in git): Darwen Tower, the Dog Inn, the Ranken
   Arms, Pickup Bank Chapel and two of Hoddlesden houses.
 - `sound.rs`, `music.rs`, `particles.rs`, `glow.rs` and `records.rs` are not wired in yet.
+- Play-test of stage 1: scrolling "great", but the distant houses juddered when drifting and
+  the still stars broke the illusion. Fixed: `video.rs` composes three layers and slides the
+  middle one by screen pixels (a pixel a tick at 5×); stars twinkle. Awaiting a re-check.
