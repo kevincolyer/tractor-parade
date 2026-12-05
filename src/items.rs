@@ -27,7 +27,8 @@ pub struct Item {
 /// An item is this far from its centre to its edge.
 pub const R: i64 = 4;
 
-/// The tractor sizes, smallest first: width, height, and the coins that buy it.
+/// The tractor sizes, smallest first: width, height, and the coins that buy it
+/// in a parade `USUAL_LENGTH` long.
 pub struct Size {
     pub w: i64,
     pub h: i64,
@@ -45,10 +46,18 @@ const fn size(w: i64, h: i64, coins: u32, jump: i64, shoved: i64) -> Size {
 /// Tiny fits under everything; small not under bales or the loader; medium only
 /// under the big tractor; big under nothing.
 pub const SIZES: [Size; 4] =
-    [size(18, 13, 0, 27, 4), size(20, 17, 15, 29, 3), size(24, 22, 40, 31, 2), size(28, 28, 75, 33, 1)];
+    [size(18, 13, 0, 27, 4), size(20, 17, 10, 29, 3), size(24, 22, 25, 31, 2), size(28, 28, 45, 33, 1)];
 
-pub fn size_for(coins: u32) -> usize {
-    SIZES.iter().rposition(|s| coins >= s.coins).unwrap_or(0)
+/// About the length of a hundred outfits.
+const USUAL_LENGTH: i64 = 17_000;
+
+/// The coins that buy each size: a longer parade asks for more.
+pub fn prices(length: i64) -> [u32; 4] {
+    std::array::from_fn(|n| (i64::from(SIZES[n].coins) * length / USUAL_LENGTH) as u32)
+}
+
+pub fn size_for(coins: u32, prices: &[u32; 4]) -> usize {
+    prices.iter().rposition(|&p| coins >= p).unwrap_or(0)
 }
 
 /// The height of the highest solid thing across `from..to` of a kind.
@@ -161,7 +170,9 @@ mod tests {
 
     #[test]
     fn sizes_are_bought_in_order() {
-        assert_eq!([0, 14, 15, 40, 74, 75].map(size_for), [0, 0, 1, 2, 2, 3]);
+        let usual = prices(USUAL_LENGTH);
+        assert_eq!([0, 9, 10, 25, 44, 45].map(|c| size_for(c, &usual)), [0, 0, 1, 2, 2, 3]);
+        assert_eq!(prices(USUAL_LENGTH * 2), [0, 20, 50, 90]);
     }
 
     #[test]

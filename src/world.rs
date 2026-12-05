@@ -48,8 +48,6 @@ const SHOVE: (u32, i64) = (45, SUB * 2);
 /// An inflatable's backward bounce.
 const REBOUND: (u32, i64) = (20, SUB * 3 / 2);
 const KNOCK: (u32, i64) = (40, SUB * 2);
-/// Ticks after a mishap in which nothing else can happen.
-const MERCY: u32 = 90;
 /// How hard an inflatable throws you up.
 const BOING: i64 = SUB * 3;
 /// How hard smoke pushes you back.
@@ -117,6 +115,8 @@ pub struct World {
     bounces: u32,
     /// Which of `SIZES` you are.
     pub size: usize,
+    /// The coins each size costs in this parade.
+    prices: [u32; 4],
     /// Coins in hand, which decide your size.
     pub coins: u32,
     /// Pounds raised.
@@ -166,6 +166,7 @@ impl World {
             rng: Rng::new(1),
             bounces: 0,
             size: 0,
+            prices: items::prices(17_000),
             coins: 0,
             pounds: 0,
             items: Vec::new(),
@@ -190,7 +191,8 @@ impl World {
     /// A run with all the hazards, laid out from `seed`.
     pub fn with_hazards(parade: Parade, seed: u64) -> Self {
         let items = items::lay(&parade, seed);
-        Self { road: Some(seed), items, rng: Rng::new(seed), ..Self::new(parade) }
+        let prices = items::prices(parade.length);
+        Self { road: Some(seed), items, prices, rng: Rng::new(seed), ..Self::new(parade) }
     }
 
     /// Your width and height, in pixels.
@@ -439,7 +441,7 @@ impl World {
 
     /// Shrink at once; grow as soon as there is room to.
     fn resize(&mut self) {
-        let want = items::size_for(self.coins);
+        let want = items::size_for(self.coins, &self.prices);
         if want < self.size {
             self.size = want;
         } else if want > self.size {
@@ -539,7 +541,8 @@ impl World {
     fn slide_back(&mut self, (ticks, speed): (u32, i64)) {
         self.sliding = ticks;
         self.slide = speed;
-        self.mercy = ticks + MERCY;
+        // Only the slide itself is safe: meet it again and back you go.
+        self.mercy = ticks;
     }
 
     fn on_inflatable(&self) -> bool {
@@ -558,7 +561,6 @@ impl World {
             let (x, y) = ball.at();
             if self.mercy == 0 && self.touches(x - 2, 5, y - 2, y + 3) {
                 self.stunned = STUNNED;
-                self.mercy = STUNNED + MERCY;
                 self.snowball = None;
             } else {
                 self.snowball = (ball.age < hazards::FLIGHT + 20 && y > -4).then_some(ball);
@@ -957,6 +959,23 @@ mod tests {
         assert!(meeting(Road::Lamp, CLEARANCE).sliding > 0);
         // The road is clear under a lamp's arm.
         assert_eq!(meeting(Road::Lamp, 0).mercy, 0);
+    }
+
+    #[test]
+    fn a_hazard_knocks_you_back_every_time() {
+        let mut w = meeting(Road::Sheep, 0);
+        let hit = w.at;
+        while w.sliding > 0 {
+            w.tick(IDLE);
+        }
+        w.tick(IDLE);
+        // Straight back to it.
+        let travelled = w.travelled();
+        let seed = w.road.unwrap();
+        let (_, left, _) = hazards::road(seed, 0, 20_000, w.ticks).find(|(s, ..)| s.what == Road::Sheep).unwrap();
+        put(&mut w, left - travelled, 0);
+        w.tick(IDLE);
+        assert!(w.sliding > 0, "{hit:?}");
     }
 
     #[test]

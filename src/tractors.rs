@@ -166,6 +166,13 @@ pub fn player(f: &mut Frame, left: i32, ground: i32, world: &World, turned: i64,
             }
         }
     }
+    // A shadow right under the wheels, on whatever you are standing on.
+    if world.grounded {
+        for x in left + 1..left + w - 1 {
+            f.blend(x, ground, 0, 0.6);
+            f.blend(x, ground + 1, 0, 0.4);
+        }
+    }
     // For the first few seconds, an arrow points you out.
     if ticks < 300 {
         let bob = i32::from(ticks % 30 < 15);

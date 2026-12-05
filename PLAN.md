@@ -232,6 +232,9 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
   coin reachable by the biggest tractor, none at a hitch; road coins travel with the dotted
   line; prizes bob and twinkle; the star pulls in only coins already passed, streaming from
   behind. Awaiting a re-check.
+- Further play-test: "looking great". Changed: sizes cost 10, 25 and 45 coins, scaled by the
+  parade's length; a shadow under your wheels (the glow had been blacking out the road line);
+  no grace after a hit, so a hazard met again knocks you back again.
 
 ---
 
@@ -241,7 +244,7 @@ Stages 0–4 are play-tested; stage 5 awaits the user's play-test. **Next: stage
 flow** (wait for the user's go-ahead).
 
 - Lights-worn and time-to-spare bonuses belong with the finish in stage 6.
-- Sizes are in `SIZES` in `items.rs`; laying out of coins and prizes is `items::lay`.
+- Sizes are in `SIZES` in `items.rs` (prices scale by `items::prices`); laying out of coins and prizes is `items::lay`.
 - Tuning knobs: constants at the top of `world.rs`, and `ROAD`, `STRETCH` in `hazards.rs`.
 - Still to come: the lit combine at the front, the finish at the farm entrance and the clock
   (stage 6), and sound (stage 8; `sound.rs`, `music.rs`, `particles.rs`, `glow.rs` and

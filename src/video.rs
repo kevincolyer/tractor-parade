@@ -133,6 +133,10 @@ impl Frame {
     pub fn blend(&mut self, x: i32, y: i32, c: Rgb, a: f32) {
         if (0..WIDTH as i32).contains(&x) && (0..HEIGHT as i32).contains(&y) {
             let i = y as usize * WIDTH + x as usize;
+            // The road line is only a marker here: tinting it would black it out.
+            if self.pix[i] == DASH {
+                return;
+            }
             self.pix[i] = palette::lerp(self.seen(x as usize, y as usize), c, a);
         }
     }
@@ -151,6 +155,9 @@ impl Frame {
     pub fn add(&mut self, x: i32, y: i32, c: Rgb) {
         if (0..WIDTH as i32).contains(&x) && (0..HEIGHT as i32).contains(&y) {
             let i = y as usize * WIDTH + x as usize;
+            if self.pix[i] == DASH {
+                return;
+            }
             self.pix[i] = palette::add(self.seen(x as usize, y as usize), c);
         }
     }
