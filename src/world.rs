@@ -4,7 +4,7 @@
 //! the front, `y` up from the road. The vehicles do not move in this frame;
 //! the road does.
 
-use crate::hazards::{self, Effect, Rake, Road, Snowball};
+use crate::hazards::{self, Effect, Road, Snowball};
 use crate::input::Stick;
 use crate::rng::Rng;
 use crate::vehicles::{KINDS, Material, Parade};
@@ -17,14 +17,16 @@ pub const TINY_H: i64 = 13;
 /// How fast the parade moves along its route, per tick: half a pixel.
 pub const PARADE: i64 = SUB / 2;
 
-/// A jolt's hop, and how long you crawl after it.
+/// A jolt's hop and push back, and how long you crawl after it.
 const HOP: i64 = SUB * 3 / 2;
 const CRAWL: u32 = 60;
-/// How long a marshal holds you, and a snowball stuns you.
-const HELD: u32 = 45;
+const JOLT: (u32, i64) = (20, SUB * 3 / 2);
+/// How long a snowball stuns you.
 const STUNNED: u32 = 40;
 /// Ticks and speed of being pushed back.
-const SHOVE: (u32, i64) = (20, SUB * 3 / 2);
+const SHOVE: (u32, i64) = (45, SUB * 2);
+/// An inflatable's backward bounce.
+const REBOUND: (u32, i64) = (20, SUB * 3 / 2);
 const KNOCK: (u32, i64) = (40, SUB * 2);
 /// Ticks after a mishap in which nothing else can happen.
 const MERCY: u32 = 90;
@@ -74,18 +76,18 @@ pub struct World {
     airborne_for: u32,
     /// Rising from your own jump, which letting go cuts short.
     jumping: bool,
+    /// The last thing stood on was the road, not a vehicle.
+    from_road: bool,
     jump_wanted: u32,
     fire_was: bool,
     pub ticks: u64,
     /// The road's layout of hazards; none for a clear run.
     pub road: Option<u64>,
-    pub rakes: Vec<Rake>,
     pub snowball: Option<Snowball>,
     next_throw: u32,
     rng: Rng,
     bounces: u32,
     /// Ticks left unable to steer, and why.
-    pub held: u32,
     pub stunned: u32,
     pub sliding: u32,
     slide: i64,
@@ -104,16 +106,15 @@ impl World {
             grounded: true,
             airborne_for: 0,
             jumping: false,
+            from_road: true,
             jump_wanted: 0,
             fire_was: false,
             ticks: 0,
             road: None,
-            rakes: Vec::new(),
             snowball: None,
             next_throw: THROW.0,
             rng: Rng::new(1),
             bounces: 0,
-            held: 0,
             stunned: 0,
             sliding: 0,
             slide: 0,
@@ -124,8 +125,7 @@ impl World {
 
     /// A run with all the hazards, laid out from `seed`.
     pub fn with_hazards(parade: Parade, seed: u64) -> Self {
-        let rakes = hazards::rakes(&parade);
-        Self { road: Some(seed), rakes, rng: Rng::new(seed), ..Self::new(parade) }
+        Self { road: Some(seed), rng: Rng::new(seed), ..Self::new(parade) }
     }
 
     /// Whether a tractor with its back at `x` and wheels at `y` (whole pixels)
@@ -159,11 +159,11 @@ impl World {
     pub fn tick(&mut self, stick: Stick) {
         self.was = self.at;
         self.ticks += 1;
-        // Held, stunned or sliding, the controls do nothing.
-        let helpless = self.held > 0 || self.stunned > 0 || self.sliding > 0;
+        // Stunned or sliding, the controls do nothing.
+        let helpless = self.stunned > 0 || self.sliding > 0;
         let stick = if helpless { Stick::default() } else { stick };
         let sliding = self.sliding > 0;
-        for timer in [&mut self.held, &mut self.stunned, &mut self.sliding, &mut self.crawling, &mut self.mercy] {
+        for timer in [&mut self.stunned, &mut self.sliding, &mut self.crawling, &mut self.mercy] {
             *timer = timer.saturating_sub(1);
         }
         if stick.fire && !self.fire_was {
@@ -199,6 +199,7 @@ impl World {
         if self.grounded {
             self.rise = 0;
             self.airborne_for = 0;
+            self.from_road = self.at.y == 0;
         } else {
             self.airborne_for = self.airborne_for.saturating_add(1);
         }
@@ -238,6 +239,7 @@ impl World {
         if self.in_smoke() {
             self.drive(-SMOKE_PUSH);
         }
+        self.marshals();
         if self.mercy > 0 {
             return;
         }
@@ -245,6 +247,7 @@ impl World {
         let travelled = self.travelled();
         let x = self.at.x.div_euclid(SUB) + travelled;
         let met = hazards::road(seed, x, x + TINY_W, self.ticks)
+            .filter(|(s, _)| s.effect != Effect::Block)
             .find(|(s, left)| self.touches(left - travelled, s.w, s.low, s.high))
             .map(|(s, _)| (s.what, s.effect));
         if let Some((what, effect)) = met {
@@ -254,15 +257,6 @@ impl World {
                 return;
             }
         }
-        let ticks = self.ticks;
-        let raked = self.rakes.iter().any(|r| {
-            let low = r.low(ticks);
-            self.touches(r.x - hazards::RAKE_R, hazards::RAKE_R * 2, low, low + hazards::RAKE_R * 2)
-        });
-        if raked {
-            self.suffer(Effect::Knock);
-            return;
-        }
         if self.rise <= 0 && self.on_inflatable() {
             // Always up; every third time, back as well.
             self.bounces += 1;
@@ -270,9 +264,32 @@ impl World {
             self.jumping = false;
             self.grounded = false;
             if self.bounces.is_multiple_of(3) {
-                self.suffer(Effect::Shove);
+                self.slide_back(REBOUND);
             }
         }
+    }
+
+    /// A marshal is a wall to anyone who has not climbed on to a vehicle,
+    /// however high they jump. He comes with the road, so you must go back.
+    fn marshals(&mut self) {
+        let Some(seed) = self.road else { return };
+        if !self.from_road {
+            return;
+        }
+        let travelled = self.travelled();
+        let x = self.at.x.div_euclid(SUB) + travelled;
+        let wall = hazards::road(seed, x, x + TINY_W, self.ticks)
+            .find(|(s, _)| s.effect == Effect::Block)
+            .map(|(_, left)| left - travelled);
+        if let Some(left) = wall {
+            self.drive((left - TINY_W) * SUB - self.at.x);
+        }
+    }
+
+    fn slide_back(&mut self, (ticks, speed): (u32, i64)) {
+        self.sliding = ticks;
+        self.slide = speed;
+        self.mercy = ticks + MERCY;
     }
 
     fn on_inflatable(&self) -> bool {
@@ -311,23 +328,20 @@ impl World {
     fn suffer(&mut self, effect: Effect) {
         match effect {
             Effect::Jolt => {
+                self.slide_back(JOLT);
                 self.crawling = CRAWL;
                 self.rise = HOP;
+                self.jumping = false;
                 self.grounded = false;
-                self.mercy = CRAWL;
             }
-            Effect::Hold => {
-                self.held = HELD;
-                self.mercy = HELD + MERCY;
-            }
-            Effect::Shove | Effect::Knock => {
-                let (ticks, speed) = if effect == Effect::Knock { KNOCK } else { SHOVE };
-                self.sliding = ticks;
-                self.slide = speed;
-                self.mercy = ticks + MERCY;
+            Effect::Shove => self.slide_back(SHOVE),
+            Effect::Knock => {
+                self.slide_back(KNOCK);
                 // Knocked off whatever you were doing.
-                self.rise = self.rise.min(if effect == Effect::Knock { 0 } else { BOING });
+                self.rise = self.rise.min(0);
             }
+            // Dealt with as a wall.
+            Effect::Block => {}
         }
     }
 
@@ -528,13 +542,11 @@ mod tests {
 
     #[test]
     fn each_road_hazard_has_its_effect() {
-        assert!(meeting(Road::Marshal, 0).held > 0);
         assert!(meeting(Road::Sheep, 0).sliding > 0);
         assert!(meeting(Road::Dog, 0).sliding > 0);
-        assert!(meeting(Road::Bridge, CLEARANCE).sliding > 0);
-        assert!(meeting(Road::Branch, CLEARANCE).sliding > 0);
-        // The road is clear underneath a bridge.
-        assert_eq!(meeting(Road::Bridge, 0).mercy, 0);
+        assert!(meeting(Road::Lamp, CLEARANCE).sliding > 0);
+        // The road is clear under a lamp's arm.
+        assert_eq!(meeting(Road::Lamp, 0).mercy, 0);
     }
 
     #[test]
@@ -557,17 +569,24 @@ mod tests {
     }
 
     #[test]
-    fn a_rake_catches_you_only_when_it_is_down() {
-        let run = |low: bool| {
-            let mut w = World::with_hazards(Parade { entries: Vec::new(), length: 500 }, 5);
-            w.rakes = vec![Rake { x: 100 }];
-            w.ticks = (0..400).find(|&t| (w.rakes[0].low(t + 1) == 0) == low && w.rakes[0].low(t + 1) % 30 == 0).unwrap();
-            put(&mut w, 90, 0);
-            w.tick(IDLE);
-            w.sliding > 0
+    fn a_marshal_cannot_be_jumped_but_can_be_passed_from_a_vehicle() {
+        let run = |from_road: bool| {
+            let mut w = World::with_hazards(Parade { entries: Vec::new(), length: 20_000 }, 5);
+            let (_, left) = hazards::road(5, 0, 20_000, 0).find(|(s, _)| s.what == Road::Marshal).unwrap();
+            put(&mut w, left - 30, 0);
+            w.from_road = from_road;
+            if !from_road {
+                put(&mut w, left - 30, 40);
+                w.grounded = false;
+            }
+            for _ in 0..40 {
+                w.tick(Stick { right: true, fire: from_road, ..IDLE });
+            }
+            let marshal = left - w.travelled();
+            w.at.x / SUB > marshal
         };
-        assert!(run(true));
-        assert!(!run(false));
+        assert!(!run(true));
+        assert!(run(false));
     }
 
     #[test]

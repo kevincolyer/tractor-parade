@@ -5,7 +5,7 @@
 //! how far the parade has travelled.
 
 use crate::rng::Rng;
-use crate::vehicles::{HITCH, KINDS, Parade, Prop};
+use crate::vehicles::Prop;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Road {
@@ -14,17 +14,16 @@ pub enum Road {
     Sheep,
     Dog,
     Marshal,
-    Bridge,
-    Branch,
+    Lamp,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
-    /// Hop, then crawl for a while.
+    /// Hop back, then crawl for a while.
     Jolt,
-    /// Held where you are.
-    Hold,
-    /// Pushed back a little.
+    /// Cannot be passed from the road at all.
+    Block,
+    /// Pushed well back.
     Shove,
     /// Knocked a long way back.
     Knock,
@@ -43,18 +42,17 @@ const fn spec(what: Road, w: i64, low: i64, high: i64, effect: Effect) -> Spec {
     Spec { what, w, low, high, effect }
 }
 
-/// Overhead things clear every vehicle, but not someone riding the tall ones.
+/// Street lamps' arms clear every vehicle, but not someone riding the tall ones.
 pub const CLEARANCE: i64 = 78;
 const SKY: i64 = 400;
 
-pub const ROAD: [Spec; 7] = [
+pub const ROAD: [Spec; 6] = [
     spec(Road::Pothole, 12, 0, 1, Effect::Jolt),
     spec(Road::Bump, 10, 0, 3, Effect::Jolt),
     spec(Road::Sheep, 16, 0, 11, Effect::Shove),
     spec(Road::Dog, 12, 0, 8, Effect::Shove),
-    spec(Road::Marshal, 8, 0, 20, Effect::Hold),
-    spec(Road::Bridge, 40, CLEARANCE, SKY, Effect::Knock),
-    spec(Road::Branch, 26, CLEARANCE + 2, SKY, Effect::Knock),
+    spec(Road::Marshal, 8, 0, 20, Effect::Block),
+    spec(Road::Lamp, 20, CLEARANCE, SKY, Effect::Knock),
 ];
 
 /// One hazard in each stretch of road this long, after a clear start.
@@ -89,47 +87,6 @@ pub fn road(seed: u64, from: i64, to: i64, ticks: u64) -> impl Iterator<Item = (
     })
 }
 
-/// A hay rake in a gap in the parade, lifting and dropping as it spins.
-#[derive(Clone, Copy, Debug)]
-pub struct Rake {
-    /// Its centre.
-    pub x: i64,
-}
-
-pub const RAKE_R: i64 = 8;
-const RAKE_CYCLE: u64 = 200;
-/// The narrowest gap that has room for a rake.
-const RAKE_GAP: i64 = 28;
-
-impl Rake {
-    /// The height of its lowest tine: on the road for a while, then well up.
-    pub fn low(&self, ticks: u64) -> i64 {
-        let t = ((ticks + self.x as u64) % RAKE_CYCLE) as i64;
-        let top = 30;
-        match t {
-            0..70 => 0,
-            70..100 => (t - 70) * top / 30,
-            100..170 => top,
-            _ => (200 - t) * top / 30,
-        }
-    }
-}
-
-/// Rakes go in every other gap wide enough.
-pub fn rakes(parade: &Parade) -> Vec<Rake> {
-    parade
-        .entries
-        .windows(2)
-        .skip(2)
-        .filter_map(|pair| {
-            let end = pair[0].x + i64::from(KINDS[pair[0].kind].length);
-            let gap = pair[1].x - end;
-            (gap >= RAKE_GAP && gap > i64::from(HITCH)).then_some(Rake { x: end + gap / 2 })
-        })
-        .step_by(2)
-        .collect()
-}
-
 /// An inflatable's solid part: its left edge from its place, width and height.
 pub fn inflatable(prop: Prop) -> Option<(i64, i64, i64)> {
     match prop {
@@ -152,8 +109,8 @@ pub fn belch(x: i64, ticks: u64) -> Option<u64> {
 
 pub const SMOKE_TICKS: u64 = 90;
 /// The cloud, from the top of the pipe: it trails back and upwards.
-pub const SMOKE_BACK: i64 = 30;
-pub const SMOKE_HIGH: i64 = 20;
+pub const SMOKE_BACK: i64 = 40;
+pub const SMOKE_HIGH: i64 = 24;
 
 /// A snowball lobbed at where you were.
 #[derive(Clone, Copy, Debug)]
@@ -196,21 +153,6 @@ mod tests {
             for pair in all.windows(2) {
                 assert!(pair[0].1 + pair[0].0.w < pair[1].1, "{ticks}");
             }
-        }
-    }
-
-    #[test]
-    fn rakes_stand_in_gaps_and_lift_high_enough_to_pass_under() {
-        let p = Parade::new(1987, 100);
-        let all = rakes(&p);
-        assert!(all.len() > 8, "{}", all.len());
-        for r in all {
-            for e in &p.entries {
-                let end = e.x + i64::from(KINDS[e.kind].length);
-                assert!(r.x + RAKE_R < e.x || r.x - RAKE_R > end);
-            }
-            assert!((0..200).any(|t| r.low(t) == 0));
-            assert!((0..200).filter(|&t| r.low(t) > 14).count() > 60);
         }
     }
 

@@ -1,7 +1,7 @@
 //! Drawing the hazards. Road things go on a sliding layer, so they use only
 //! solid pixels: blending there would not see the vehicles behind.
 
-use crate::hazards::{self, CLEARANCE, RAKE_R, Road, Spec};
+use crate::hazards::{self, Road, Spec};
 use crate::tractors::bulb;
 use crate::vehicles::{Entry, KINDS};
 use crate::video::{Frame, rgb};
@@ -67,69 +67,21 @@ pub fn road(f: &mut Frame, spec: &Spec, x: i32, ground: i32, ticks: u64) {
             f.rect(x - 4, ground - 22 - step, 5, 5, rgb(235, 30, 40));
             f.rect(x - 3, ground - 20 - step, 3, 1, rgb(255, 255, 255));
         }
-        Road::Bridge => {
-            let under = ground - CLEARANCE as i32;
-            let stone = rgb(118, 104, 96);
-            // Slim iron posts at each end, down to the road.
-            for post in [x + 1, x + w - 3] {
-                f.rect(post, under, 2, CLEARANCE as i32, rgb(66, 60, 72));
-            }
-            f.rect(x, under - 12, w, 12, stone);
-            f.rect(x, under - 1, w, 1, rgb(60, 50, 50));
-            // A snowy parapet and courses of stone.
-            f.rect(x - 1, under - 14, w + 2, 2, rgb(225, 232, 250));
-            for row in 0..3 {
-                for n in (row * 4..w).step_by(9) {
-                    f.rect(x + n, under - 12 + row * 4, 1, 4, rgb(80, 70, 66));
-                }
-                f.rect(x, under - 9 + row * 4, w, 1, rgb(80, 70, 66));
-            }
-            // Warning stripes along the edge that will catch you.
-            for n in 0..w {
-                let stripe = if (n / 3) % 2 == 0 { rgb(255, 215, 0) } else { dark };
-                f.rect(x + n, under - 3, 1, 3, stripe);
-            }
-        }
-        Road::Branch => {
+        Road::Lamp => {
+            // The arm reaches back from a post at the right.
             let under = ground - spec.low as i32;
-            let bark = rgb(92, 62, 40);
-            // A limb reaching out from a bare tree by the road.
-            let top = under - 5 - (w - 1) * 3 / 4;
-            f.rect(x + w - 1, top - 8, 3, ground - top + 8, bark);
-            for n in 0..w {
-                let y = under - 5 - n * 3 / 4;
-                f.rect(x + n, y, 1, 3 + n / 8, bark);
-            }
-            for n in (0..w - 3).step_by(5) {
-                let y = under - 5 - n * 3 / 4;
-                let drop = 3 + n % 3;
-                f.rect(x + n, y + 2, 1, drop, bark);
-                f.rect(x + n - 2, y + drop, 5, 3, rgb(26, 96, 52));
-                f.rect(x + n - 1, y + drop - 1, 3, 1, rgb(225, 232, 250));
-            }
-            bulb(f, x + 4, under - 6, 2, ticks);
+            let iron = rgb(92, 96, 112);
+            let post = x + w - 2;
+            f.rect(post, under - 8, 2, ground - under + 8, iron);
+            f.rect(post - 2, ground - 5, 6, 5, iron);
+            f.rect(x + 4, under - 8, w - 4, 2, iron);
+            // The lantern, hanging down to the height that catches you.
+            f.rect(x + 1, under - 6, 8, 2, iron);
+            f.rect(x + 2, under - 4, 6, 4, rgb(255, 214, 110));
+            f.rect(x + 3, under - 3, 4, 2, rgb(255, 250, 205));
+            bulb(f, post, under - 10, 3, ticks);
         }
     }
-}
-
-/// A spinning hay rake whose lowest tine is `low` above the road.
-pub fn rake(f: &mut Frame, cx: i32, ground: i32, low: i32, ticks: u64) {
-    let r = RAKE_R as i32;
-    let cy = ground - low - r;
-    let steel = rgb(185, 190, 210);
-    // The arm it hangs from.
-    f.rect(cx - 1, cy - 14, 2, 14, rgb(200, 60, 40));
-    f.rect(cx - 5, cy - 15, 11, 2, rgb(200, 60, 40));
-    let turn = ticks as f32 * 0.17;
-    for spoke in 0..6 {
-        let a = turn + spoke as f32 * std::f32::consts::TAU / 6.0;
-        for n in 2..=r {
-            let (x, y) = (a.cos() * n as f32, a.sin() * n as f32);
-            let colour = if n >= r - 1 { rgb(255, 255, 255) } else { steel };
-            f.put(cx + x.round() as i32, cy + y.round() as i32, colour);
-        }
-    }
-    f.rect(cx - 1, cy - 1, 3, 3, rgb(255, 170, 0));
 }
 
 /// The thick cloud from a belching exhaust.
@@ -137,16 +89,20 @@ pub fn smoke(f: &mut Frame, e: &Entry, left: i32, ground: i32, ticks: u64) {
     let Some((px, py)) = KINDS[e.kind].exhaust else { return };
     let Some(t) = hazards::belch(e.x, ticks) else { return };
     let (x, y) = (left + px, ground - py);
-    // Thickening, then clearing.
-    let thick = (t.min(hazards::SMOKE_TICKS - t) as f32 / 15.0).min(1.0);
-    for puff in 0..6 {
-        let roll = ((t / 3) as i32 + puff * 3) % 6;
-        let (cx, cy) = (x - 3 - puff * 5, y - 6 - puff * 2 + (roll - 3).abs());
-        let r = 5 + puff;
-        for dy in -r..=r {
-            for dx in -r..=r {
-                if dx * dx + dy * dy <= r * r {
-                    f.blend(cx + dx, cy + dy, rgb(112, 108, 124), thick * (0.75 - puff as f32 * 0.07));
+    // Thickening quickly, then clearing.
+    let thick = (t.min(hazards::SMOKE_TICKS - t) as f32 / 8.0).min(1.0);
+    // Dark edges first, then pale billows on them, so that it stands out
+    // against both the sky and the lit houses.
+    for (grow, colour, solid) in [(2, rgb(66, 62, 76), 0.8), (0, rgb(196, 192, 204), 0.92)] {
+        for puff in 0..6 {
+            let roll = ((t / 3) as i32 + puff * 3) % 6;
+            let (cx, cy) = (x - 3 - puff * 7, y - 7 - puff * 2 + (roll - 3).abs());
+            let r = 6 + puff + grow;
+            for dy in -r..=r {
+                for dx in -r..=r {
+                    if dx * dx + dy * dy <= r * r {
+                        f.blend(cx + dx, cy + dy, colour, thick * solid);
+                    }
                 }
             }
         }
@@ -162,17 +118,12 @@ pub fn snowball(f: &mut Frame, x: i32, y: i32) {
     }
 }
 
-/// Over a stunned tractor, circling stars; over a held one, a stop sign.
-pub fn dazed(f: &mut Frame, left: i32, ground: i32, stunned: bool, ticks: u64) {
-    if stunned {
-        for n in 0..3 {
-            let a = ticks as f32 * 0.15 + n as f32 * 2.1;
-            let (x, y) = (left + 9 + (a.cos() * 8.0) as i32, ground - 18 + (a.sin() * 3.0) as i32);
-            f.rect(x - 1, y, 3, 1, rgb(255, 240, 90));
-            f.rect(x, y - 1, 1, 3, rgb(255, 240, 90));
-        }
-    } else {
-        f.rect(left + 5, ground - 24, 9, 7, rgb(235, 30, 40));
-        f.rect(left + 7, ground - 21, 5, 1, rgb(255, 255, 255));
+/// Circling stars over a stunned tractor.
+pub fn dazed(f: &mut Frame, left: i32, ground: i32, ticks: u64) {
+    for n in 0..3 {
+        let a = ticks as f32 * 0.15 + n as f32 * 2.1;
+        let (x, y) = (left + 9 + (a.cos() * 8.0) as i32, ground - 18 + (a.sin() * 3.0) as i32);
+        f.rect(x - 1, y, 3, 1, rgb(255, 240, 90));
+        f.rect(x, y - 1, 1, 3, rgb(255, 240, 90));
     }
 }

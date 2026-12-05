@@ -109,8 +109,8 @@ impl Renderer {
         if world.mercy == 0 || ticks % 8 < 5 {
             tractors::player(f, (x - from) as i32, ground - y as i32, rolled, ticks);
         }
-        if world.stunned > 0 || world.held > 0 {
-            hazard_art::dazed(f, (x - from) as i32, ground - y as i32, world.stunned > 0, ticks);
+        if world.stunned > 0 {
+            hazard_art::dazed(f, (x - from) as i32, ground - y as i32, ticks);
         }
         // Underneath a vehicle, its near wheels pass in front of you.
         for e in &near {
@@ -120,12 +120,6 @@ impl Renderer {
             });
             if over {
                 tractors::wheels(f, e, (e.x - from) as i32, ground, ticks);
-            }
-        }
-        for rake in &world.rakes {
-            let sx = rake.x - from;
-            if (-20..i64::from(W) + 20).contains(&sx) {
-                hazard_art::rake(f, sx as i32, ground, rake.low(world.ticks) as i32, ticks);
             }
         }
         // Smoke goes over everything, to hide what is in it.

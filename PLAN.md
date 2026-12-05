@@ -42,12 +42,11 @@ clock beats you: the parade reaching the farm entrance ends the run.
 | Hazard | Effect (draft) |
 |---|---|
 | Potholes, speed bumps | Jolt and slow you |
-| Low bridges, overhanging branches | Knock you off the roofs |
+| Street lamps | Knock you off the roofs |
 | Escaped sheep, loose dog | Block or shove you |
 | Thrown snowballs | Stun briefly |
-| Marshals | Hold you back for a moment |
+| Marshals | Cannot be passed from the road; go back, or be up on a vehicle |
 | Exhaust smoke | Pushes and hides |
-| Spinning rakes | Knock you back |
 | Inflatable Santas and reindeer | Bounce you, sometimes backwards |
 
 ### Power-ups
@@ -220,6 +219,10 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
   Overhead: bridges and branches (only catch you high on the tall tractors). Also lifting
   rakes in some gaps, smoke clouds, bouncy inflatables and snowballs. Setbacks slide you
   back, then you flash while safe. Checked by tests and headless shots; not yet play-tested.
+
+- Stage 4 play-test: "scrolls well". Changed: bridges and rakes dropped; the branch is now a
+  street lamp; thicker, paler smoke; ground hazards push further back; marshals cannot be
+  jumped. Awaiting a re-check.
 
 ---
 
