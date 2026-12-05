@@ -86,6 +86,11 @@ fn prop(f: &mut Frame, kind: Prop, x: i32, y: i32, ticks: u64, seed: i32) {
             f.rect(x - 5, y - 6, 11, 2, rgb(20, 16, 20));
             f.rect(x - 3, y - 17, 7, 6, skin);
             f.rect(x - 3, y - 13, 7, 4, white);
+            // Eyes, with a blink now and then.
+            if (ticks + seed.unsigned_abs() as u64) % 170 > 7 {
+                f.rect(x - 2, y - 15, 1, 2, rgb(20, 16, 30));
+                f.rect(x + 2, y - 15, 1, 2, rgb(20, 16, 30));
+            }
             f.rect(x - 4, y - 19, 8, 3, red);
             f.rect(x + 4, y - 19 + beat, 2, 2, white);
             // The waving arm.
@@ -221,8 +226,19 @@ pub fn player(f: &mut Frame, left: i32, ground: i32, world: &World, turned: i64,
     }
 }
 
-/// Draw one vehicle with its back at screen column `left`.
-pub fn vehicle(f: &mut Frame, e: &Entry, left: i32, ground: i32, ticks: u64) {
+/// A driver's eye, centred on their head at `(x, y)`, watching `look`.
+fn eye(f: &mut Frame, x: i32, y: i32, look: (i32, i32)) {
+    // Which way to look: each of across and down is -1, 0 or 1.
+    let (dx, dy) = ((look.0 - x) as f32, (look.1 - y) as f32);
+    let far = dx.hypot(dy).max(1.0);
+    let (dx, dy) = ((dx / far).round() as i32, (dy / far).round() as i32);
+    f.rect(x - 1, y - 1, 3, 3, rgb(255, 255, 255));
+    f.put(x + dx, y + dy, rgb(15, 10, 30));
+}
+
+/// Draw one vehicle with its back at screen column `left`. Its driver watches
+/// `look`, a place on screen.
+pub fn vehicle(f: &mut Frame, e: &Entry, left: i32, ground: i32, ticks: u64, look: (i32, i32)) {
     // The parade rolls at its own steady pace, however the view is moving.
     let turned = (ticks / 2) as i64;
     let kind: &Kind = KINDS[e.kind];
@@ -257,6 +273,7 @@ pub fn vehicle(f: &mut Frame, e: &Entry, left: i32, ground: i32, ticks: u64) {
                 f.rect(x + p.w / 2 - 2, y + h - 12, 5, 5, rgb(230, 170, 130));
                 f.rect(x + p.w / 2 - 3, y + h - 14, 6, 2, rgb(220, 30, 50));
                 f.put(x + p.w / 2 - 4, y + h - 13 + shake, rgb(240, 240, 250));
+                eye(f, x + p.w / 2, y + h - 10, look);
                 for n in 0..h.min(p.w) {
                     f.blend(x + n, y + h - 1 - n, 0xFFFFFF, 0.18);
                 }

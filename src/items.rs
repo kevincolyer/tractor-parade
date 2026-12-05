@@ -1,5 +1,6 @@
 //! What there is to collect, and where it is. Pure.
 
+use crate::hazards;
 use crate::rng::Rng;
 use crate::vehicles::{Entry, KINDS, Material, Parade};
 use crate::video::SUB;
@@ -66,6 +67,20 @@ fn top(kind: usize, from: i32, to: i32) -> i64 {
     i64::from(over.map(|p| p.high).max().unwrap_or(0))
 }
 
+/// The height of the tallest inflatable across `from..to` of a kind, or 0.
+fn inflated(kind: usize, from: i32, to: i32) -> i64 {
+    KINDS[kind]
+        .props
+        .iter()
+        .filter_map(|&(prop, x, low)| {
+            let (dx, w, h) = hazards::inflatable(prop)?;
+            let left = i64::from(x) + dx;
+            (left < i64::from(to) && left + w > i64::from(from)).then_some(i64::from(low) + h)
+        })
+        .max()
+        .unwrap_or(0)
+}
+
 /// Lay coins, parts and power-ups along the parade.
 pub fn lay(parade: &Parade, seed: u64) -> Vec<Item> {
     let mut rng = Rng::new(seed ^ 0xC011);
@@ -82,8 +97,10 @@ pub fn lay(parade: &Parade, seed: u64) -> Vec<Item> {
             4 => What::Lights,
             _ => What::Star,
         });
+        // It floats clear of any inflatables, which would bounce you off it.
+        let prize_y = (top(e.kind, middle - 5, middle + 5)).max(inflated(e.kind, middle - 14, middle + 14)) + 9;
         if let Some(what) = prize {
-            let y = top(e.kind, middle - 5, middle + 5) + 9;
+            let y = prize_y;
             all.push(Item { what, x: e.x + i64::from(middle), y });
         }
         // Coins along the top, or in an arc over the gap ahead. Not over a
@@ -98,8 +115,8 @@ pub fn lay(parade: &Parade, seed: u64) -> Vec<Item> {
             }
             _ => all.extend((0..3).map(|n| {
                 let x = 8 + n * (length - 16) / 2;
-                let clear = if prize.is_some() && n == 1 { 21 } else { 7 };
-                coin(e.x + i64::from(x), top(e.kind, x - 4, x + 4) + clear)
+                let y = if prize.is_some() && n == 1 { prize_y + 12 } else { top(e.kind, x - 4, x + 4) + 7 };
+                coin(e.x + i64::from(x), y)
             })),
         }
     }
@@ -197,6 +214,19 @@ mod tests {
         let all: Vec<_> = road_coins(3, 0, 5000).collect();
         assert!(all.len() > 40);
         assert!(road_coins(3, 1000, 2000).all(|c| all.contains(&c)));
+    }
+
+    #[test]
+    fn prizes_float_above_the_inflatables() {
+        let p = Parade::new(1987, 100);
+        for item in lay(&p, 1987).iter().filter(|i| i.what != What::Coin) {
+            for e in &p.entries {
+                let at = (item.x - e.x) as i32;
+                if (0..KINDS[e.kind].length).contains(&at) {
+                    assert!(item.y - R > inflated(e.kind, at - 9, at + 9), "{item:?}");
+                }
+            }
+        }
     }
 
     #[test]

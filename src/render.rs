@@ -99,12 +99,14 @@ impl Renderer {
             .iter()
             .filter(|e| (-100..i64::from(W)).contains(&(e.x - from)))
             .collect();
-        for e in &near {
-            tractors::vehicle(f, e, (e.x - from) as i32, ground, ticks);
-        }
-
         let at = game.world.at_alpha(alpha);
         let (x, y) = (at.x.div_euclid(SUB), at.y.div_euclid(SUB));
+        // The drivers watch you.
+        let (width, height) = game.world.body();
+        let look = ((x - from + width / 2) as i32, ground - (y + height / 2) as i32);
+        for e in &near {
+            tractors::vehicle(f, e, (e.x - from) as i32, ground, ticks, look);
+        }
         let rolled = (exact + HOLD * SUB).div_euclid(SUB);
         let world = &game.world;
         for item in &world.items {
