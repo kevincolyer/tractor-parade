@@ -188,7 +188,7 @@ const HAZARDS: [(Road, &str); 5] = [
     (Road::Bump, "SPEED BUMP - JUMP IT"),
     (Road::Sheep, "SHEEP - SHOVES YOU BACK"),
     (Road::Dog, "LOOSE DOG - SHOVES YOU BACK"),
-    (Road::Marshal, "MARSHAL - NO WAY PAST"),
+    (Road::Marshal, "MARSHAL - JUMP HIGH"),
 ];
 
 const VEHICLES: [&str; 6] =

@@ -45,7 +45,7 @@ clock beats you: the parade reaching the farm entrance ends the run.
 | Street lamps | Knock you off the roofs |
 | Escaped sheep, loose dog | Block or shove you |
 | Thrown snowballs | Stun briefly |
-| Marshals | Cannot be passed from the road; go back, or be up on a vehicle |
+| Marshals | A wall that carries you back, unless you jump clear above them |
 | Exhaust smoke | Pushes and hides |
 | Inflatable Santas and reindeer | Bounce you, sometimes backwards |
 
@@ -262,6 +262,9 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
 - Stage 7 play-test: the message now runs along the foot of the screen at the front crowd's
   speed. Fixed: after bouncing off a vehicle or inflatable, marshals still blocked you as if
   you had jumped from the road.
+
+- Decided: **height counts** with marshals. A jump that clears their heads gets you past
+  (this replaces "cannot be jumped").
 
 ---
 

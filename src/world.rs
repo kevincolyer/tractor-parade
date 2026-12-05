@@ -41,6 +41,8 @@ const CRAWL: u32 = 60;
 const JOLT: (u32, i64) = (20, SUB * 3 / 2);
 /// How long a snowball stuns you.
 const STUNNED: u32 = 40;
+/// The fastest a marshal moves you back: quicker than you can drive at him.
+const MARSHAL_PUSH: i64 = SUB * 3;
 /// Ticks and speed of being pushed back.
 const SHOVE: (u32, i64) = (45, SUB * 2);
 /// An inflatable's backward bounce.
@@ -564,21 +566,20 @@ impl World {
         }
     }
 
-    /// A marshal is a wall to anyone who has not climbed on to a vehicle,
-    /// however high they jump. He comes with the road, so you must go back.
+    /// A marshal is a wall unless you are clear above him. He comes with the
+    /// road, so if you run into him you are carried back.
     fn marshals(&mut self) {
         let Some(seed) = self.road else { return };
-        if !self.from_road {
-            return;
-        }
         let travelled = self.travelled();
         let x = self.at.x.div_euclid(SUB) + travelled;
         let width = self.body().0;
         let wall = hazards::road(seed, self.stretch, x, x + width, self.ticks)
-            .find(|(s, _, n)| s.effect == Effect::Block && !self.cleared.contains(n))
+            .filter(|(s, _, n)| s.effect == Effect::Block && !self.cleared.contains(n))
+            .find(|(s, left, _)| self.touches(left - travelled, s.w, s.low, s.high))
             .map(|(_, left, _)| left - travelled);
         if let Some(left) = wall {
-            self.drive((left - width) * SUB - self.at.x);
+            // Quickly, but not in one leap if you came down on top of him.
+            self.drive(((left - width) * SUB - self.at.x).max(-MARSHAL_PUSH));
         }
     }
 
@@ -1243,24 +1244,30 @@ mod tests {
     }
 
     #[test]
-    fn a_marshal_cannot_be_jumped_but_can_be_passed_from_a_vehicle() {
-        let run = |from_road: bool| {
+    fn a_marshal_stops_you_on_the_road_but_can_be_jumped_clear() {
+        // Whether you get past, jumping when `gap` short of him.
+        let run = |size: usize, gap: Option<i64>| {
             let mut w = World::with_hazards(Parade { entries: Vec::new(), length: 20_000 }, 5);
-            let (_, left, _) = hazards::road(5, hazards::STRETCH, 0, 20_000, 0).find(|(s, ..)| s.what == Road::Marshal).unwrap();
-            put(&mut w, left - 30, 0);
-            w.from_road = from_road;
-            if !from_road {
-                put(&mut w, left - 30, 40);
-                w.grounded = false;
+            let (_, left, n) = hazards::road(5, hazards::STRETCH, 0, 20_000, 0)
+                .find(|(s, ..)| s.what == Road::Marshal)
+                .unwrap();
+            // Nothing else on the road matters here.
+            w.cleared = hazards::road(5, hazards::STRETCH, 0, 20_000, 0).map(|c| c.2).filter(|&o| o != n).collect();
+            w.size = size;
+            w.growth = items::prices(20_000)[size];
+            w.coins = 0;
+            put(&mut w, left - 80, 0);
+            for _ in 0..90 {
+                let near = left - w.travelled() - (w.at.x / SUB + w.body().0);
+                let fire = gap.is_some_and(|g| near <= g) && (w.grounded || w.rise > 0);
+                w.tick(Stick { right: true, fire, ..IDLE });
             }
-            for _ in 0..40 {
-                w.tick(Stick { right: true, fire: from_road, ..IDLE });
-            }
-            let marshal = left - w.travelled();
-            w.at.x / SUB > marshal
+            w.at.x / SUB > left - w.travelled()
         };
-        assert!(!run(true));
-        assert!(run(false));
+        for size in 0..SIZES.len() {
+            assert!(!run(size, None), "size {size} drove through");
+            assert!(run(size, Some(20)), "size {size} could not jump him");
+        }
     }
 
     #[test]
