@@ -253,6 +253,8 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
 
 - Added Rudolph's antlers (`World::antler_sheep`, `lift_vehicles`). Not yet play-tested.
 
+- Fixed: losing the antlers, or growing, underneath a vehicle could trap you.
+
 ---
 
 ## 7. Where to pick up

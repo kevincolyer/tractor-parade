@@ -96,6 +96,11 @@ pub struct Flyer {
 const LIFT_SPEED: i64 = 2;
 const LIFT_AHEAD: i64 = 14;
 
+/// The height of the lowest part of a kind of vehicle.
+fn underside(kind: usize) -> i64 {
+    KINDS[kind].parts.iter().map(|p| i64::from(p.low)).min().unwrap_or(0)
+}
+
 pub struct World {
     pub parade: Parade,
     pub at: Pos,
@@ -473,7 +478,13 @@ impl World {
             let next = &SIZES[self.size + 1];
             let (x, y) = (self.at.x.div_euclid(SUB), self.at.y.div_euclid(SUB));
             let room = |y| !self.blocked_at((next.w, next.h), x, y, false);
-            if room(y) && (self.at.y % SUB == 0 || room(y + 1)) {
+            // Beneath a vehicle, you must fit under all of it, not just the
+            // part you are under now.
+            let clear = !self.parade.entries.iter().zip(&self.lift).any(|(e, &lift)| {
+                let under = underside(e.kind) + lift;
+                x < e.x + i64::from(KINDS[e.kind].length) && x + next.w > e.x && y < under && y + next.h > under
+            });
+            if clear && room(y) && (self.at.y % SUB == 0 || room(y + 1)) {
                 self.size += 1;
             }
         }
@@ -641,11 +652,19 @@ impl World {
             if !near && self.lift[i] == 0 {
                 continue;
             }
-            let under = kind.parts.iter().map(|p| i64::from(p.low)).min().unwrap_or(0);
+            let under = underside(e.kind);
             let room = (h + 1 - under).max(0);
-            // Stay up while you are still beneath.
-            let beneath = self.lift[i] > 0 && y + h <= under + self.lift[i];
-            let want = if antlers && near && (self.at.y == 0 || beneath) { room } else { 0 };
+            // Stay up while you are still beneath, antlers or not: settling
+            // part of the way would wall you in with its lower parts.
+            let across = x < e.x + i64::from(kind.length) && x + w > e.x;
+            let beneath = self.lift[i] > 0 && across && y + h <= under + self.lift[i];
+            let want = if antlers && near && (self.at.y == 0 || beneath) {
+                room
+            } else if beneath {
+                self.lift[i]
+            } else {
+                0
+            };
             if self.lift[i] < want {
                 self.lift[i] = (self.lift[i] + LIFT_SPEED).min(want);
             } else if self.lift[i] > want {
@@ -1027,6 +1046,59 @@ mod tests {
             w.tick(IDLE);
             assert!(w.lift[0] > 0 || w.size < 3);
             assert!(!w.hits(w.at.x.div_euclid(SUB), w.at.y, false));
+        }
+    }
+
+    #[test]
+    fn losing_the_antlers_anywhere_underneath_never_traps_you() {
+        for kind in 0..KINDS.len() {
+            for size in 1..SIZES.len() {
+                for lost_at in (-10..KINDS[kind].length as i64).step_by(3) {
+                    for onwards in [true, false] {
+                        let mut w = single(kind);
+                        w.size = size;
+                        w.growth = SIZES[size].coins;
+                        w.worn = vec![What::Antlers];
+                        put(&mut w, -60, 0);
+                        while w.at.x / SUB < lost_at {
+                            w.tick(RIGHT);
+                        }
+                        w.worn.clear();
+                        let stick = Stick { right: onwards, left: !onwards, ..IDLE };
+                        for _ in 0..300 {
+                            w.tick(stick);
+                        }
+                        let x = w.at.x.div_euclid(SUB);
+                        let out = if onwards { x > i64::from(KINDS[kind].length) } else { x < -30 };
+                        assert!(out, "kind {kind} size {size} lost at {lost_at}, stuck at {x}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn you_never_grow_where_part_of_the_vehicle_would_wall_you_in() {
+        for kind in 0..KINDS.len() {
+            for size in 1..SIZES.len() {
+                for at in 0..KINDS[kind].length as i64 {
+                    let mut w = single(kind);
+                    w.size = size - 1;
+                    w.growth = SIZES[size - 1].coins;
+                    put(&mut w, at, 0);
+                    if w.hits(at, 0, false) {
+                        continue;
+                    }
+                    w.growth = SIZES[size].coins;
+                    w.tick(IDLE);
+                    if w.size == size {
+                        for _ in 0..300 {
+                            w.tick(Stick { left: true, ..IDLE });
+                        }
+                        assert!(w.at.x / SUB < -30, "kind {kind} size {size} grew at {at}");
+                    }
+                }
+            }
         }
     }
 
