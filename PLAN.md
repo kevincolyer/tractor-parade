@@ -222,14 +222,13 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
 
 - Stage 4 play-test: "scrolls well". Changed: bridges and rakes dropped; the branch is now a
   street lamp; thicker, paler smoke; ground hazards push further back; marshals cannot be
-  jumped. Awaiting a re-check.
+  jumped. Re-check: "great".
 
 ---
 
 ## 7. Where to pick up
 
-Stages 0–3 are play-tested; stage 4 awaits the user's play-test (feel, frequency, fairness
-and smoothness of the road hazards). **Next: stage 5, collecting and upgrades** (wait for the
+Stages 0–4 are done and play-tested. **Next: stage 5, collecting and upgrades** (wait for the
 user's go-ahead).
 
 - Setbacks do not yet drop an upgrade; add that with upgrades in stage 5.
