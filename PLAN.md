@@ -34,7 +34,7 @@ grow, and overtake.
 
 ### Setbacks
 
-No lives. A hit or bad fall drops an upgrade and slides you back down the parade. Only the
+No lives. A hit drops a part, or else a size, and slides you back down the parade; money is never lost. Only the
 clock beats you: the parade reaching the farm entrance ends the run.
 
 ### Hazards
@@ -235,6 +235,8 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
 - Further play-test: "looking great". Changed: sizes cost 10, 25 and 45 coins, scaled by the
   parade's length; a shadow under your wheels (the glow had been blacking out the road line);
   no grace after a hit, so a hazard met again knocks you back again.
+- Decided: **a hit never takes money** (it is collected for charity). It costs the latest
+  part, or if there is none, one size, which more coins win back.
 
 ---
 

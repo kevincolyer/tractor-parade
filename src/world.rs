@@ -16,8 +16,6 @@ const COIN_POUNDS: u32 = 5;
 const PLACE_POUNDS: u32 = 2;
 /// What a prize is worth, on top of what it does.
 const PRIZE_POUNDS: u32 = 10;
-/// Coins spilt by a hit when there is no part to lose.
-const SPILT: u32 = 5;
 /// Blasts in a stolen air horn, how far ahead one clears, and its length.
 const BLASTS: u32 = 3;
 const BLAST_REACH: i64 = 260;
@@ -117,8 +115,10 @@ pub struct World {
     pub size: usize,
     /// The coins each size costs in this parade.
     prices: [u32; 4],
-    /// Coins in hand, which decide your size.
+    /// Coins collected for charity. They are never lost.
     pub coins: u32,
+    /// Coins counting towards your size, which a hit can set back.
+    growth: u32,
     /// Pounds raised.
     pub pounds: u32,
     pub items: Vec<Item>,
@@ -168,6 +168,7 @@ impl World {
             size: 0,
             prices: items::prices(17_000),
             coins: 0,
+            growth: 0,
             pounds: 0,
             items: Vec::new(),
             flyers: Vec::new(),
@@ -401,6 +402,7 @@ impl World {
     fn take(&mut self, what: What) {
         if what == What::Coin {
             self.coins += 1;
+            self.growth += 1;
             self.pounds += COIN_POUNDS;
             return;
         }
@@ -423,10 +425,13 @@ impl World {
         }
     }
 
-    /// A mishap costs the latest part, or else some coins.
+    /// A mishap costs the latest part, or else a size. Never money.
     fn spill(&mut self) {
         if self.worn.pop().is_none() {
-            self.coins = self.coins.saturating_sub(SPILT);
+            let size = items::size_for(self.growth, &self.prices);
+            if size > 0 {
+                self.growth = self.prices[size - 1];
+            }
         }
     }
 
@@ -441,7 +446,7 @@ impl World {
 
     /// Shrink at once; grow as soon as there is room to.
     fn resize(&mut self) {
-        let want = items::size_for(self.coins, &self.prices);
+        let want = items::size_for(self.growth, &self.prices);
         if want < self.size {
             self.size = want;
         } else if want > self.size {
@@ -803,27 +808,32 @@ mod tests {
     const DOWN: Stick = Stick { down: true, ..IDLE };
 
     #[test]
-    fn coins_buy_size_and_a_hit_spills_them() {
+    fn coins_buy_size_and_a_hit_shrinks_you_but_keeps_the_money() {
         let mut w = single(0);
         put(&mut w, -50, 0);
-        for _ in 0..SIZES[1].coins {
+        let coins = SIZES[2].coins;
+        for _ in 0..coins {
             w.take(What::Coin);
         }
-        w.tick(IDLE);
-        assert_eq!((w.size, w.pounds), (1, SIZES[1].coins * COIN_POUNDS));
-        w.suffer(Effect::Knock);
-        w.tick(IDLE);
-        assert_eq!((w.size, w.coins), (0, SIZES[1].coins - SPILT));
+        for _ in 0..3 {
+            w.tick(IDLE);
+        }
+        assert_eq!(w.size, 2);
+        for smaller in [1, 0, 0] {
+            w.suffer(Effect::Knock);
+            w.tick(IDLE);
+            assert_eq!((w.size, w.coins, w.pounds), (smaller, coins, coins * COIN_POUNDS));
+        }
     }
 
     #[test]
-    fn a_hit_takes_the_latest_part_before_any_coins() {
+    fn a_hit_takes_the_latest_part_before_any_size() {
         let mut w = single(0);
-        w.coins = 20;
+        w.growth = 20;
         w.take(What::Lights);
         w.take(What::Horn);
         w.suffer(Effect::Shove);
-        assert_eq!((w.worn.clone(), w.coins), (vec![What::Lights], 20));
+        assert_eq!((w.worn.clone(), w.growth), (vec![What::Lights], 20));
     }
 
     #[test]
@@ -831,7 +841,7 @@ mod tests {
         // Under the bale trailer, which a small tractor cannot be.
         let mut w = single(3);
         put(&mut w, 24, 0);
-        w.coins = SIZES[1].coins;
+        w.growth = SIZES[1].coins;
         w.tick(IDLE);
         assert_eq!(w.size, 0);
         put(&mut w, -50, 0);
@@ -844,7 +854,7 @@ mod tests {
         let under = |size: usize, kind: usize| {
             let mut w = single(kind);
             w.size = size;
-            w.coins = SIZES[size].coins;
+            w.growth = SIZES[size].coins;
             for _ in 0..220 {
                 w.tick(RIGHT);
             }
@@ -860,7 +870,7 @@ mod tests {
     fn every_size_can_get_from_the_back_to_the_front() {
         for size in 0..SIZES.len() {
             let mut w = World::new(Parade::new(1987, 100));
-            w.coins = SIZES[size].coins;
+            w.growth = SIZES[size].coins;
             w.size = size;
             let mut rng = Rng::new(5);
             let (mut stick, mut best, mut since, mut backing) = (RIGHT, 0, 0, 0);
