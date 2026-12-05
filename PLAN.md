@@ -247,6 +247,9 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
   (from the system clock): 40, 45 and 50 vehicles (halved "for now"); 3:00, 3:10 and 3:20 (a minute added after play-testing); road hazards closer each year (`levels.rs`, a table rather
   than text files). `Esc` goes to the title, then quits. Not yet play-tested.
 
+- Stage 6 play-test: timing "good". Changed: a year is won 50 pixels ahead of the combine; the
+  parade's wheels stop whenever the road does (cards and results).
+
 ---
 
 ## 7. Where to pick up

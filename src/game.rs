@@ -10,6 +10,8 @@ use crate::video::SUB;
 use crate::world::{PARADE, World};
 use crate::items::HOLD;
 
+/// How far past the front of the combine you must get to lead the parade.
+pub const LEAD: i64 = 50;
 /// Bonuses at the farm: for each part still worn, and each second to spare.
 pub const WORN_POUNDS: u32 = 50;
 pub const SPARE_POUNDS: u32 = 5;
@@ -186,7 +188,7 @@ impl Game {
 
     fn play(&mut self, input: &Input) {
         self.world.tick(input.stick());
-        if self.world.at.x >= self.world.parade.length * SUB {
+        if self.world.at.x >= (self.world.parade.length + LEAD) * SUB {
             let worn = self.world.worn.len() as u32 * WORN_POUNDS;
             let spare = (self.left() / 60) as u32 * SPARE_POUNDS;
             self.enter(Mode::Won { worn, spare });
@@ -261,7 +263,13 @@ mod tests {
     }
 
     fn reach_the_front(g: &mut Game) {
-        g.world.at.x = g.world.parade.length * SUB;
+        // Just short of the line is not enough.
+        g.world.road = None;
+        g.world.at.y = 100 * SUB;
+        g.world.at.x = (g.world.parade.length + LEAD - 1) * SUB;
+        g.tick(&Input::keyboard_only());
+        assert_eq!(g.mode, Mode::Playing);
+        g.world.at.x = (g.world.parade.length + LEAD) * SUB;
         g.world.at.y = 100 * SUB;
         g.world.road = None;
         g.tick(&Input::keyboard_only());

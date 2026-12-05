@@ -4,7 +4,7 @@ use crate::crowd;
 use crate::font::Font;
 use crate::hazards;
 use crate::items::{self, HOLD, What};
-use crate::game::{Game, Mode};
+use crate::game::{Game, LEAD, Mode};
 use crate::hazard_art;
 use crate::item_art;
 use crate::palette::{self, AMBER, SKY, WHITE};
@@ -103,11 +103,13 @@ impl Renderer {
             .collect();
         let at = game.world.at_alpha(alpha);
         let (x, y) = (at.x.div_euclid(SUB), at.y.div_euclid(SUB));
+        // The parade's wheels turn only while it is on the move.
+        let rolled_on = game.world.ticks;
         // The drivers watch you.
         let (width, height) = game.world.body();
         let look = ((x - from + width / 2) as i32, ground - (y + height / 2) as i32);
         for e in &near {
-            tractors::vehicle(f, e, (e.x - from) as i32, ground, ticks, look);
+            tractors::vehicle(f, e, (e.x - from) as i32, ground, ticks, rolled_on, look);
         }
         let rolled = (exact + HOLD * SUB).div_euclid(SUB);
         let world = &game.world;
@@ -137,7 +139,7 @@ impl Renderer {
                 x < left + i64::from(p.w) && x + width > left && y + height <= i64::from(p.low)
             });
             if over {
-                tractors::wheels(f, e, (e.x - from) as i32, ground, ticks);
+                tractors::wheels(f, e, (e.x - from) as i32, ground, rolled_on);
             }
         }
         // Smoke goes over everything, to hide what is in it.
@@ -163,7 +165,7 @@ impl Renderer {
         if let Some(seed) = road {
             let along = exact.div_euclid(SUB);
             // The farm entrance comes to meet the front of the parade.
-            let farm = world.parade.length + world.travelled() + game.left() as i64 * PARADE / SUB;
+            let farm = world.parade.length + LEAD + world.travelled() + game.left() as i64 * PARADE / SUB;
             let font = &self.font;
             f.on_near(1, exact.rem_euclid(SUB), |f| {
                 if (-70..i64::from(W) + 8).contains(&(farm - along)) {

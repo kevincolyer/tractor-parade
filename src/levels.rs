@@ -46,6 +46,7 @@ fn year_of(secs: u64) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::game::LEAD;
     use crate::input::Stick;
     use crate::vehicles::Parade;
     use crate::video::SUB;
@@ -68,7 +69,7 @@ mod tests {
         for y in &YEARS {
             let mut w = World::new(Parade::of_vehicles(y.seed, y.vehicles));
             let right = Stick { right: true, ..Stick::default() };
-            while w.at.x < w.parade.length * SUB {
+            while w.at.x < (w.parade.length + LEAD) * SUB {
                 w.tick(right);
                 assert!(w.ticks < y.limit * 3 / 4, "{} years ago takes too long: {}", y.ago, w.parade.length);
             }

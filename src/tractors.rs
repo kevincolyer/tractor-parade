@@ -141,9 +141,9 @@ fn prop(f: &mut Frame, kind: Prop, x: i32, y: i32, ticks: u64, seed: i32) {
 }
 
 /// A vehicle's wheels alone, to draw over a tractor passing underneath.
-pub fn wheels(f: &mut Frame, e: &Entry, left: i32, ground: i32, ticks: u64) {
+pub fn wheels(f: &mut Frame, e: &Entry, left: i32, ground: i32, rolled: u64) {
     for &w in KINDS[e.kind].wheels {
-        wheel(f, left + w.x, ground, w, (ticks / 2) as i64, rim(e.paint));
+        wheel(f, left + w.x, ground, w, (rolled / 2) as i64, rim(e.paint));
     }
 }
 
@@ -243,10 +243,11 @@ fn eye(f: &mut Frame, x: i32, y: i32, look: (i32, i32)) {
 }
 
 /// Draw one vehicle with its back at screen column `left`. You are at `look`
-/// on screen, for its driver to see.
-pub fn vehicle(f: &mut Frame, e: &Entry, left: i32, ground: i32, ticks: u64, look: (i32, i32)) {
+/// on screen, for its driver to see. `rolled` is the ticks the parade has been
+/// on the move.
+pub fn vehicle(f: &mut Frame, e: &Entry, left: i32, ground: i32, ticks: u64, rolled: u64, look: (i32, i32)) {
     // The parade rolls at its own steady pace, however the view is moving.
-    let turned = (ticks / 2) as i64;
+    let turned = (rolled / 2) as i64;
     let kind: &Kind = KINDS[e.kind];
     if left > WIDTH as i32 + 8 || left + kind.length < -8 {
         return;
