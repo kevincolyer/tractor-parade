@@ -55,7 +55,7 @@ impl Renderer {
         scenery::draw(frame, along.div_euclid(SUB), game.ticks);
         self.parade(frame, game, alpha, camera, exact);
         self.crowd(frame, exact, game.ticks);
-        screens::draw(frame, &self.font, game);
+        screens::draw(frame, &self.font, game, alpha);
         self.scanner(frame, game);
         if game.paused {
             frame.text(&self.font, W / 2 - 24, H / 2, "PAUSED", WHITE);

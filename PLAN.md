@@ -259,6 +259,10 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
   (`demo.rs` tries moves on a copy of the world). Fire starts from any of them. Not yet
   play-tested.
 
+- Stage 7 play-test: the message now runs along the foot of the screen at the front crowd's
+  speed. Fixed: after bouncing off a vehicle or inflatable, marshals still blocked you as if
+  you had jumped from the road.
+
 ---
 
 ## 7. Where to pick up

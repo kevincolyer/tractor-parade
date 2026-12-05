@@ -1,7 +1,7 @@
 //! The words over the parade: title, year cards, results and the table.
 
 use crate::font::Font;
-use crate::game::{Game, Mode, PAGE_TICKS, TITLE_TICKS, VEHICLE_TICKS};
+use crate::game::{Game, Mode, PAGE_TICKS, SCORES_TICKS, TITLE_TICKS, VEHICLE_TICKS};
 use crate::hazard_art;
 use crate::hazards::{self, Road};
 use crate::item_art;
@@ -10,11 +10,12 @@ use crate::levels::{YEARS, current_year};
 use crate::palette::{AMBER, Ramp, WHITE, lerp};
 use crate::tractors::{self, BULBS};
 use crate::vehicles::{COMBINE, Entry, GREEN, KINDS};
-use crate::video::{Frame, SUB, WIDTH, rgb};
+use crate::video::{Frame, HEIGHT, NEAR, SUB, WIDTH, rgb};
+use crate::world::PARADE;
 
 const W: i32 = WIDTH as i32;
-/// The near layer the title's message slides on; nothing else uses it then.
-const SCROLL_LAYER: usize = 2;
+/// The nearest layer, for the message: it goes in front of the crowd.
+const SCROLL_LAYER: usize = NEAR - 1;
 
 fn centre(f: &mut Frame, font: &Font, y: i32, s: &str, ramp: Ramp) {
     f.text(font, W / 2 - s.chars().count() as i32 * 4, y, s, ramp);
@@ -32,7 +33,7 @@ fn panel(f: &mut Frame, top: i32, rows: i32, wide: i32) {
     }
 }
 
-pub fn draw(f: &mut Frame, font: &Font, game: &Game) {
+pub fn draw(f: &mut Frame, font: &Font, game: &Game, alpha: f32) {
     let blink = game.ticks % 60 < 40;
     let prompt = |f: &mut Frame, y: i32| {
         if blink {
@@ -40,6 +41,16 @@ pub fn draw(f: &mut Frame, font: &Font, game: &Game) {
         }
     };
     let year = current_year() - game.this_year().ago;
+    // One message runs on through the title, scores and cast.
+    let before = match game.mode {
+        Mode::Title => Some(0),
+        Mode::Scores => Some(TITLE_TICKS),
+        Mode::Cast => Some(TITLE_TICKS + SCORES_TICKS),
+        _ => None,
+    };
+    if let Some(before) = before {
+        scroller(f, font, before + game.since, alpha);
+    }
     match game.mode {
         Mode::Playing => {}
         Mode::Title => {
@@ -48,12 +59,10 @@ pub fn draw(f: &mut Frame, font: &Font, game: &Game) {
             big(f, font, 72, "PARADE", game.ticks + 20);
             centre(f, font, 94, "A CHRISTMAS DASH TO THE FRONT", WHITE);
             prompt(f, 110);
-            scroller(f, font, game.since);
         }
         Mode::Scores => {
             table(f, font, game);
             prompt(f, 155);
-            scroller(f, font, game.since + TITLE_TICKS);
         }
         Mode::Cast => cast(f, font, game),
         Mode::Demo => {
@@ -137,24 +146,28 @@ const MESSAGE: &str = "GET FROM THE BACK OF THE PARADE TO THE FRONT BEFORE IT RE
     BUT BIG TRACTORS DO NOT FIT UNDERNEATH.     NEVER MIND A KNOCK, THE MONEY IS SAFE.     \
     RAISE ALL YOU CAN FOR CHARITY.     ";
 
-/// How far the message moves a tick: three fifths of a pixel, which is whole
-/// screen pixels at 5×.
-const CREEP: i64 = SUB * 3 / 5;
+/// The message moves as fast as the front row of the crowd, which goes by at
+/// eight fifths of the parade's pace.
+const CREEP: i64 = PARADE * 8 / 5;
+/// The first row of the strip it runs in, at the foot of the screen.
+const FOOT: i32 = HEIGHT as i32 - 12;
 
-/// The message sliding along the road, on a near layer so that it moves by
-/// screen pixels.
-fn scroller(f: &mut Frame, font: &Font, since: u32) {
-    let along = i64::from(since) * CREEP;
+/// The message sliding along the foot of the screen, on the nearest layer so
+/// that it moves by screen pixels.
+fn scroller(f: &mut Frame, font: &Font, since: u32, alpha: f32) {
+    let along = (i64::from(since) * CREEP - ((1.0 - f64::from(alpha)) * CREEP as f64) as i64).max(0);
     let whole = along.div_euclid(SUB) as i32;
-    f.rect(0, 155, W, 12, rgb(10, 10, 28));
     let long = MESSAGE.chars().count() as i32 * 8;
     f.on_near(SCROLL_LAYER, along.rem_euclid(SUB), |f| {
+        f.rect(0, FOOT, W, HEIGHT as i32 - FOOT, rgb(10, 10, 28));
+        f.rect(0, FOOT, W, 1, rgb(120, 130, 210));
+        // It enters from the right, and goes round again.
+        let round = long.max(W + 8);
         for (i, c) in MESSAGE.chars().enumerate() {
-            // It enters from the right, and goes round again.
-            let x = (i as i32 * 8 - whole + W).rem_euclid(long.max(W + 8)) - 8;
-            let entered = i as i32 * 8 + W - whole < long;
-            if (-8..W + 1).contains(&x) && (entered || whole > W) {
-                f.glyph_with(x, 157, font.glyph(c), |row, _| lerp(AMBER.top, AMBER.bottom, row as f32 / 7.0));
+            let unwrapped = i as i32 * 8 + W - whole;
+            let x = if unwrapped > W { unwrapped } else { (unwrapped + 8).rem_euclid(round) - 8 };
+            if (-8..W + 1).contains(&x) {
+                f.glyph_with(x, FOOT + 3, font.glyph(c), |row, _| lerp(AMBER.top, AMBER.bottom, row as f32 / 7.0));
             }
         }
     });

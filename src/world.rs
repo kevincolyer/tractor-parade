@@ -309,6 +309,12 @@ impl World {
         self.drive(drive);
         self.fall();
 
+        // Any touch of a vehicle, even one you bounce off, gets you up among
+        // the parade.
+        if self.at.y > 0 && self.standing() {
+            self.from_road = false;
+        }
+
         // A bounce counts as being on the ground, so a jump still works.
         self.grounded = self.rise <= 0 && self.standing();
         if self.rise > 0 && self.standing() {
@@ -550,6 +556,7 @@ impl World {
             self.bounces += 1;
             self.rise = BOING;
             self.jumping = false;
+            self.from_road = false;
             self.grounded = false;
             if self.bounces.is_multiple_of(3) {
                 self.slide_back(REBOUND);
@@ -1101,6 +1108,30 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn touching_a_vehicle_even_for_a_bounce_gets_you_past_marshals() {
+        // A hard landing on the bale trailer, and straight off again.
+        let mut w = single(3);
+        put(&mut w, 2, 90);
+        w.grounded = false;
+        w.from_road = true;
+        while w.rise <= 0 {
+            w.tick(IDLE);
+        }
+        assert!(!w.grounded || w.at.y > 0);
+        w.tick(FIRE);
+        assert!(!w.from_road, "after bouncing off a trailer");
+        // Thrown up by the snowman.
+        let mut w = World { road: Some(5), ..single(3) };
+        put(&mut w, 15, 64);
+        w.grounded = false;
+        w.from_road = true;
+        for _ in 0..20 {
+            w.tick(IDLE);
+        }
+        assert!(!w.from_road, "after bouncing off an inflatable");
     }
 
     #[test]
