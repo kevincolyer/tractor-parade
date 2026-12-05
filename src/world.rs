@@ -103,8 +103,32 @@ fn underside(kind: usize) -> i64 {
     KINDS[kind].parts.iter().map(|p| i64::from(p.low)).min().unwrap_or(0)
 }
 
+/// Things that happened this tick, to be heard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    Jump,
+    Land,
+    Boing,
+    Coin,
+    Part,
+    Power,
+    Grow,
+    Jolt,
+    Hit,
+    Snow,
+    Whistle,
+    Horn,
+}
+
+/// A tractor in every so many blares a carol, heard from this far off.
+const CAROL_EVERY: usize = 3;
+const EARSHOT: i64 = 170;
+
 #[derive(Clone)]
 pub struct World {
+    pub events: Vec<Event>,
+    /// A marshal was in the way last tick.
+    walled: bool,
     pub parade: Parade,
     pub at: Pos,
     pub was: Pos,
@@ -169,6 +193,8 @@ impl World {
         let at = Pos { x: START * SUB, y: 0 };
         let lift = vec![0; parade.entries.len()];
         Self {
+            events: Vec::new(),
+            walled: false,
             lift,
             stolen: false,
             parade,
@@ -261,6 +287,8 @@ impl World {
     pub fn tick(&mut self, stick: Stick) {
         self.was = self.at;
         self.ticks += 1;
+        self.events.clear();
+        let airborne = !self.grounded;
         // Stunned or sliding, the controls do nothing.
         let helpless = self.stunned > 0 || self.sliding > 0;
         let stick = if helpless { Stick::default() } else { stick };
@@ -290,6 +318,7 @@ impl World {
         if self.jump_wanted > 0 && (self.grounded || self.airborne_for < GRACE) {
             self.rise = SIZES[self.size].jump * SUB / 8;
             self.jumping = true;
+            self.events.push(Event::Jump);
             self.jump_wanted = 0;
             self.grounded = false;
             self.airborne_for = GRACE;
@@ -329,6 +358,9 @@ impl World {
         } else {
             self.airborne_for = self.airborne_for.saturating_add(1);
         }
+        if airborne && self.grounded {
+            self.events.push(Event::Land);
+        }
         if self.road.is_some() {
             self.hazards();
         }
@@ -346,6 +378,7 @@ impl World {
         }
         self.blasts -= 1;
         self.blasting = BLAST_TICKS;
+        self.events.push(Event::Horn);
         self.snowball = None;
         let x = self.at.x.div_euclid(SUB) + self.travelled();
         let ahead: Vec<i64> = hazards::road(seed, self.stretch, x, x + BLAST_REACH, self.ticks)
@@ -434,6 +467,11 @@ impl World {
     }
 
     fn take(&mut self, what: What) {
+        self.events.push(match what {
+            What::Coin => Event::Coin,
+            What::SantaHat | What::Star | What::Antlers => Event::Power,
+            _ => Event::Part,
+        });
         if what == What::Coin {
             self.coins += 1;
             self.growth += 1;
@@ -495,8 +533,26 @@ impl World {
             });
             if clear && room(y) && (self.at.y % SUB == 0 || room(y + 1)) {
                 self.size += 1;
+                self.events.push(Event::Grow);
             }
         }
+    }
+
+    /// The carol you can hear from the nearest tractor playing one, and how
+    /// loud, to 15.
+    pub fn carol(&self) -> Option<(usize, u8)> {
+        let x = self.at.x.div_euclid(SUB) + self.body().0 / 2;
+        self.parade
+            .entries
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| !KINDS[e.kind].towed)
+            .step_by(CAROL_EVERY)
+            .enumerate()
+            .map(|(n, (_, e))| (n, (e.x + i64::from(KINDS[e.kind].length) / 2 - x).abs()))
+            .min_by_key(|&(_, far)| far)
+            .filter(|&(_, far)| far < EARSHOT)
+            .map(|(n, far)| (n % crate::music::CAROLS, (2 + (EARSHOT - far) * 12 / EARSHOT) as u8))
     }
 
     /// How far the parade has gone along the road, in whole pixels.
@@ -560,6 +616,7 @@ impl World {
             self.jumping = false;
             self.from_road = false;
             self.grounded = false;
+            self.events.push(Event::Boing);
             if self.bounces.is_multiple_of(3) {
                 self.slide_back(REBOUND);
             }
@@ -577,6 +634,10 @@ impl World {
             .filter(|(s, _, n)| s.effect == Effect::Block && !self.cleared.contains(n))
             .find(|(s, left, _)| self.touches(left - travelled, s.w, s.low, s.high))
             .map(|(_, left, _)| left - travelled);
+        if wall.is_some() && !self.walled {
+            self.events.push(Event::Whistle);
+        }
+        self.walled = wall.is_some();
         if let Some(left) = wall {
             // Quickly, but not in one leap if you came down on top of him.
             self.drive(((left - width) * SUB - self.at.x).max(-MARSHAL_PUSH));
@@ -607,6 +668,7 @@ impl World {
             let (x, y) = ball.at();
             if self.mercy == 0 && self.touches(x - 2, 5, y - 2, y + 3) {
                 self.stunned = STUNNED;
+                self.events.push(Event::Snow);
                 self.snowball = None;
             } else {
                 self.snowball = (ball.age < hazards::FLIGHT + 20 && y > -4).then_some(ball);
@@ -624,6 +686,11 @@ impl World {
     }
 
     fn suffer(&mut self, effect: Effect) {
+        match effect {
+            Effect::Jolt => self.events.push(Event::Jolt),
+            Effect::Shove | Effect::Knock => self.events.push(Event::Hit),
+            Effect::Block => {}
+        }
         match effect {
             Effect::Jolt => {
                 self.slide_back(JOLT);
@@ -1133,6 +1200,33 @@ mod tests {
             w.tick(IDLE);
         }
         assert!(!w.from_road, "after bouncing off an inflatable");
+    }
+
+    #[test]
+    fn what_happens_can_be_heard() {
+        let mut w = single(0);
+        put(&mut w, -50, 0);
+        w.tick(FIRE);
+        assert_eq!(w.events, [Event::Jump]);
+        let heard: Vec<Event> = (0..80).flat_map(|_| {
+            w.tick(IDLE);
+            w.events.clone()
+        })
+        .collect();
+        assert!(heard.contains(&Event::Land));
+    }
+
+    #[test]
+    fn carols_are_loudest_close_to() {
+        let w0 = World::new(Parade::of_vehicles(1987, 40));
+        let e = w0.parade.entries.iter().find(|e| !KINDS[e.kind].towed).unwrap();
+        let heard = |away: i64| {
+            let mut w = w0.clone();
+            put(&mut w, e.x + i64::from(KINDS[e.kind].length) / 2 - 9 - away, 0);
+            w.carol()
+        };
+        assert!(heard(0).unwrap().1 > heard(100).unwrap().1);
+        assert_eq!(heard(400), None);
     }
 
     #[test]

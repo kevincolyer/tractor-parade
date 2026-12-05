@@ -115,6 +115,11 @@ impl Input {
         self.pad_start || self.pressed(KeyCode::KeyP)
     }
 
+    /// M was pressed this tick.
+    pub fn mute_pressed(&self) -> bool {
+        self.pressed(KeyCode::KeyM)
+    }
+
     /// Escape or a gamepad's Select button was pressed this tick.
     pub fn back_pressed(&self) -> bool {
         self.pad_back || self.pressed(KeyCode::Escape)

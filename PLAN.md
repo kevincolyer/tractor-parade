@@ -265,19 +265,24 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
 
 - Decided: **height counts** with marshals. A jump that clears their heads gets you past
   (this replaces "cannot be jumped").
+- Stage 7 re-check: "perfect".
+- Stage 8: sound through reSID. Voices: bassline, carols, effects (horn, cheer and time-up
+  borrow the carol voice). Every third tractor blares one of four carols, louder when near
+  (`World::carol`). The title plays all four in turn; the demo too. `M` mutes. `cargo test`
+  writes `target/*.wav` to listen to. Not yet heard by the user.
 
 ---
 
 ## 7. Where to pick up
 
-Stages 0–6 and the antlers are play-tested; stage 7 awaits the user's play-test. **Next:
-stage 8, sound** (wait for the user's go-ahead).
+Stages 0–7 are play-tested; stage 8 awaits the user's ears (tunes, balance, which effects).
+**Next: stage 9, polish** (wait for the user's go-ahead).
 
 - Sizes are in `SIZES` in `items.rs` (prices scale by `items::prices`); laying out of coins and prizes is `items::lay`.
 - Tuning knobs: constants at the top of `world.rs`, and `ROAD`, `STRETCH` in `hazards.rs`.
-- Still to come: sound (stage 8; `sound.rs`, `music.rs`, `particles.rs` and `glow.rs` are in
-  `src/` but not wired in, hence the unused-dependency warnings). A solver that proves each
-  year winnable with hazards could drive the demo in stage 7.
+- Tunes are in `music.rs`, effects in `sound.rs`.
+- Still to come: polish (`particles.rs` and `glow.rs` are in `src/` but not wired in), then
+  tuning and `README.md`.
 - The route order of the scenery is invented. The user may add more scenery later.
 - Not yet confirmed: gamepad.
 

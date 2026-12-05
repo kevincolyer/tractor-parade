@@ -1,8 +1,8 @@
 //! Sound: effects and music written as register writes to an emulated MOS 6581
 //! SID (reSID), which runs in the audio callback.
 //!
-//! Voice 0 carries the flea's own sounds and voice 1 the cave's. Music uses
-//! whichever voices effects leave free.
+//! Voice 0 plays the bassline, voice 1 the carols and voice 2 the effects. The
+//! few big sounds borrow the carol's voice too.
 
 use std::sync::{Arc, Mutex};
 
@@ -48,43 +48,41 @@ pub fn off(out: &mut Writes, voice: usize) {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sfx {
     Jump,
-    Bump,
     Land,
-    Bounce,
-    Shroom,
-    Grab,
-    Crumble,
-    /// A drop hits the flea.
-    Knock,
-    /// A drop splashes nearby; louder when nearer, to 15.
-    Splash(u8),
-    Spore,
-    Warn,
-    /// A beat of the hunter's wings or limbs, louder when nearer, to 15.
-    Beat(u8),
-    Death,
-    Escape,
-    Move,
-    Select,
+    Boing,
+    Coin,
+    /// A part stolen and put on.
+    Part,
+    Power,
+    Grow,
+    /// A pothole or speed bump.
+    Jolt,
+    /// Shoved or knocked back.
+    Hit,
+    Snow,
+    /// A marshal's whistle.
+    Whistle,
+    Horn,
+    Cheer,
+    TimeUp,
+    Start,
 }
 
 impl From<Event> for Sfx {
     fn from(e: Event) -> Self {
         match e {
             Event::Jump => Sfx::Jump,
-            Event::Bump => Sfx::Bump,
             Event::Land => Sfx::Land,
-            Event::Bounce => Sfx::Bounce,
-            Event::Shroom => Sfx::Shroom,
-            Event::Grab => Sfx::Grab,
-            Event::Crumble => Sfx::Crumble,
-            Event::Knock => Sfx::Knock,
-            Event::Splash(n) => Sfx::Splash(n),
-            Event::Spore => Sfx::Spore,
-            Event::Warn => Sfx::Warn,
-            Event::Beat(n) => Sfx::Beat(n),
-            Event::Death => Sfx::Death,
-            Event::Escape => Sfx::Escape,
+            Event::Boing => Sfx::Boing,
+            Event::Coin => Sfx::Coin,
+            Event::Part => Sfx::Part,
+            Event::Power => Sfx::Power,
+            Event::Grow => Sfx::Grow,
+            Event::Jolt => Sfx::Jolt,
+            Event::Hit => Sfx::Hit,
+            Event::Snow => Sfx::Snow,
+            Event::Whistle => Sfx::Whistle,
+            Event::Horn => Sfx::Horn,
         }
     }
 }
@@ -100,67 +98,77 @@ const SAW: u8 = 0x20;
 const PULSE: u8 = 0x40;
 const NOISE: u8 = 0x80;
 
-impl Sfx {
-    fn voice(self) -> usize {
-        match self {
-            Sfx::Crumble | Sfx::Splash(_) | Sfx::Warn | Sfx::Beat(_) => 1,
-            _ => 0,
-        }
-    }
+/// The voices effects use: their own, and the carol's for the big ones.
+const OWN: usize = 2;
+const BORROWED: usize = 1;
 
+impl Sfx {
     /// A busy voice gives way only to a sound at least as important.
     fn weight(self) -> u8 {
         match self {
-            Sfx::Death | Sfx::Escape | Sfx::Grab => 5,
-            Sfx::Warn => 4,
-            Sfx::Knock | Sfx::Spore => 3,
-            Sfx::Crumble | Sfx::Bounce | Sfx::Shroom => 2,
-            Sfx::Beat(_) | Sfx::Splash(_) => 0,
-            _ => 1,
+            Sfx::Cheer | Sfx::TimeUp => 6,
+            Sfx::Horn => 5,
+            Sfx::Hit | Sfx::Snow | Sfx::Power => 4,
+            Sfx::Part | Sfx::Grow | Sfx::Whistle | Sfx::Start => 3,
+            Sfx::Jolt | Sfx::Boing => 2,
+            Sfx::Coin | Sfx::Jump => 1,
+            Sfx::Land => 0,
         }
+    }
+
+    /// Whether it sounds a second note on the carol's voice.
+    fn doubled(self) -> bool {
+        matches!(self, Sfx::Horn | Sfx::Cheer | Sfx::TimeUp)
     }
 
     /// Attack and decay, sustain and release.
     fn envelope(self) -> (u8, u8) {
         match self {
-            Sfx::Beat(loud) => (0x28, (loud.min(15) << 4) | 0x6),
-            Sfx::Splash(loud) => (0x06, (loud.min(15) << 4) | 0x4),
-            Sfx::Warn => (0x6A, 0xA9),
-            Sfx::Death => (0x0A, 0xCB),
-            Sfx::Grab => (0x0A, 0xDA),
-            Sfx::Escape => (0x09, 0xA9),
-            Sfx::Crumble => (0x0A, 0x86),
-            Sfx::Move => (0x05, 0x43),
-            _ => (0x09, 0xA6),
+            Sfx::Horn => (0x08, 0xF9),
+            Sfx::Cheer => (0x6A, 0xCB),
+            Sfx::TimeUp => (0x0A, 0xCB),
+            Sfx::Coin => (0x09, 0x87),
+            Sfx::Land => (0x05, 0x63),
+            _ => (0x09, 0xB6),
         }
     }
 
-    /// What the effect does `t` ticks in; `None` once it is over.
-    fn frame(self, t: u32, rng: &mut Rng) -> Option<Frame> {
+    /// What the effect does `t` ticks in, on its own voice or the borrowed one;
+    /// `None` once it is over.
+    fn frame(self, t: u32, second: bool, rng: &mut Rng) -> Option<Frame> {
         let f = t as f32;
+        let step = |notes: &[f32], each: u32| notes[((t / each) as usize).min(notes.len() - 1)];
         let (length, hz, wave) = match self {
-            Sfx::Jump => (10, 220.0 + f * 70.0, PULSE),
-            Sfx::Bump => (6, 130.0 - f * 12.0, NOISE),
-            Sfx::Land => (5, 180.0 - f * 25.0, TRIANGLE),
-            Sfx::Bounce => (18, 200.0 + f * f * 4.0, TRIANGLE),
-            Sfx::Crumble => (36, 500.0 - f * 9.0 + rng.f32() * 300.0, NOISE),
-            // A soft, wobbling boing.
-            Sfx::Shroom => (14, 170.0 + f * 12.0 + (f * 1.4).sin() * 50.0, TRIANGLE),
-            // A rasping shriek.
-            Sfx::Grab => (34, 900.0 - f * 14.0 + (f * 2.1).sin() * 180.0, SAW),
-            Sfx::Knock => (16, 900.0 - f * 45.0, SAW),
-            Sfx::Splash(_) => (5, 2600.0 + f * 400.0, NOISE),
-            Sfx::Spore => (24, [784.0, 988.0, 1319.0, 1568.0][(t / 6).min(3) as usize], TRIANGLE),
-            // Two uneasy notes a semitone apart.
-            Sfx::Warn => (60, if (t / 10).is_multiple_of(2) { 155.6 } else { 164.8 }, SAW),
-            Sfx::Beat(_) => (8, 260.0 - f * 20.0, NOISE),
-            Sfx::Death => (70, 440.0 * (1.0 - f / 80.0) + (f * 1.3).sin() * 30.0, SAW),
-            Sfx::Escape => {
-                let notes = [330.0, 415.0, 494.0, 659.0, 831.0, 988.0, 1319.0];
-                (70, notes[(t / 8).min(6) as usize], PULSE)
+            Sfx::Jump => (10, 220.0 + f * 60.0, PULSE),
+            Sfx::Land => (5, 160.0 - f * 22.0, TRIANGLE),
+            Sfx::Boing => (20, 180.0 + f * 18.0 + (f * 1.5).sin() * 60.0, TRIANGLE),
+            Sfx::Coin => (10, if t < 3 { 987.8 } else { 1318.5 }, PULSE),
+            Sfx::Part => (24, step(&[523.3, 659.3, 784.0, 1046.5], 5), PULSE),
+            Sfx::Power => (45, step(&[392.0, 523.3, 659.3, 784.0, 1046.5, 1318.5, 1568.0], 5), SAW),
+            Sfx::Grow => (30, 200.0 + f * 22.0 + if t % 6 < 3 { 0.0 } else { 120.0 }, PULSE),
+            Sfx::Jolt => (9, 150.0 - f * 12.0, NOISE),
+            Sfx::Hit => (30, 600.0 - f * 17.0, SAW),
+            Sfx::Snow => (18, 2200.0 - f * 80.0 + rng.f32() * 200.0, NOISE),
+            // A pea whistle's trill.
+            Sfx::Whistle => (22, if t % 4 < 2 { 2350.0 } else { 2600.0 }, TRIANGLE),
+            // Two blasts of a two-note air horn.
+            Sfx::Horn => {
+                let hz = if second { 311.1 } else { 370.0 };
+                (44, hz, if (18..22).contains(&t) { 0 } else { SAW })
             }
-            Sfx::Move => (3, 660.0, TRIANGLE),
-            Sfx::Select => (10, if t < 5 { 523.0 } else { 784.0 }, PULSE),
+            // A roar of the crowd, with a fanfare over it.
+            Sfx::Cheer => {
+                if second {
+                    (110, 1800.0 + rng.f32() * 900.0, NOISE)
+                } else {
+                    (110, step(&[392.0, 523.3, 659.3, 784.0, 659.3, 784.0], 12), PULSE)
+                }
+            }
+            Sfx::TimeUp => {
+                let high = step(&[392.0, 370.0, 349.2, 329.6], 18);
+                (90, if second { high / 2.0 } else { high }, SAW)
+            }
+            Sfx::Start => (16, if t < 8 { 523.3 } else { 784.0 }, PULSE),
         };
         (t < length).then_some(Frame { hz, wave })
     }
@@ -168,10 +176,8 @@ impl Sfx {
 
 /// Decides each tick which SID registers to write.
 pub struct Player {
-    /// The effect on voices 0 and 1, and how far into it.
-    playing: [Option<(Sfx, u32)>; 2],
-    /// Voice 0 is whining with the charge.
-    charging: bool,
+    /// The effect, and how far into it.
+    playing: Option<(Sfx, u32)>,
     music: Music,
     rng: Rng,
     /// The writes that set the chip up have been sent.
@@ -183,30 +189,22 @@ pub struct Player {
 #[derive(Clone, Copy, Default)]
 pub struct Cue<'a> {
     pub track: Option<Track>,
+    /// The carol blaring from a nearby tractor, and how loud, to 15.
+    pub carol: Option<(usize, u8)>,
     pub effects: &'a [Sfx],
-    /// The power of the jump being charged.
-    pub charge: Option<i32>,
     pub paused: bool,
 }
 
 impl Player {
     pub fn new() -> Self {
-        Self {
-            playing: [None; 2],
-            charging: false,
-            music: Music::default(),
-            rng: Rng::new(6581),
-            begun: false,
-            muted: false,
-        }
+        Self { playing: None, music: Music::default(), rng: Rng::new(6581), begun: false, muted: false }
     }
 
     /// Called once per 60 Hz tick.
     pub fn tick(&mut self, cue: Cue) -> Writes {
         let mut out = Writes::new();
         // Master volume.
-        let volume = if self.muted { 0 } else { 15 };
-        out.push((0x18, volume));
+        out.push((0x18, if self.muted { 0 } else { 15 }));
         if !self.begun {
             self.begun = true;
             (0..3).for_each(|v| off(&mut out, v));
@@ -215,73 +213,48 @@ impl Player {
             for voice in 0..3 {
                 off(&mut out, voice);
             }
-            self.playing = [None; 2];
-            self.charging = false;
-            self.music.tick(None, [true; 3], &mut out);
+            self.playing = None;
+            self.music.tick(None, None, [true; 3], &mut out);
             return out;
         }
         for &sfx in cue.effects {
-            let voice = sfx.voice();
-            if self.playing[voice].is_none_or(|(old, _)| sfx.weight() >= old.weight()) {
-                self.playing[voice] = Some((sfx, 0));
-                if voice == 0 {
-                    self.charging = false;
+            if self.playing.is_none_or(|(old, _)| sfx.weight() >= old.weight()) {
+                // Hand back the borrowed voice if this one does not want it.
+                if self.playing.is_some_and(|(old, _)| old.doubled()) && !sfx.doubled() {
+                    off(&mut out, BORROWED);
                 }
+                self.playing = Some((sfx, 0));
             }
         }
-        self.charge(cue.charge, &mut out);
-        for voice in 0..2 {
-            let Some((sfx, t)) = self.playing[voice] else {
-                continue;
-            };
-            let v = voice as u8 * 7;
-            match sfx.frame(t, &mut self.rng) {
-                Some(f) => {
-                    if t == 0 {
-                        let (ad, sr) = sfx.envelope();
+        let mut taken = [false; 3];
+        if let Some((sfx, t)) = self.playing {
+            let voices: &[(usize, bool)] =
+                if sfx.doubled() { &[(OWN, false), (BORROWED, true)] } else { &[(OWN, false)] };
+            let mut over = false;
+            for &(voice, second) in voices {
+                let v = voice as u8 * 7;
+                taken[voice] = true;
+                match sfx.frame(t, second, &mut self.rng) {
+                    Some(f) if t == 0 => {
                         // Gate off now and on next tick, to restart the envelope.
-                        note_on(&mut out, voice, register(f.hz), f.wave, (ad, sr), 0x800);
+                        note_on(&mut out, voice, register(f.hz), f.wave, sfx.envelope(), 0x800);
                         out.push((v + 4, f.wave));
-                    } else {
-                        let [lo, hi] = register(f.hz).to_le_bytes();
-                        out.extend_from_slice(&[(v, lo), (v + 1, hi), (v + 4, f.wave | 1)]);
                     }
-                    self.playing[voice] = Some((sfx, t + 1));
-                }
-                None => {
-                    out.push((v + 4, 0));
-                    self.playing[voice] = None;
+                    Some(f) => {
+                        let [lo, hi] = register(f.hz).to_le_bytes();
+                        let gate = u8::from(f.wave != 0);
+                        out.extend_from_slice(&[(v, lo), (v + 1, hi), (v + 4, f.wave | gate)]);
+                    }
+                    None => {
+                        off(&mut out, voice);
+                        over = true;
+                    }
                 }
             }
+            self.playing = (!over).then_some((sfx, t + 1));
         }
-        let taken = [
-            self.charging || self.playing[0].is_some(),
-            self.playing[1].is_some(),
-            false,
-        ];
-        self.music.tick(cue.track, taken, &mut out);
+        self.music.tick(cue.track, cue.carol, taken, &mut out);
         out
-    }
-
-    /// A tone that climbs two octaves and more as the power builds.
-    fn charge(&mut self, charge: Option<i32>, out: &mut Writes) {
-        match charge {
-            Some(power) if self.playing[0].is_none() => {
-                let freq = register(110.0 * 2f32.powf(power as f32 / 12.0));
-                if self.charging {
-                    let [lo, hi] = freq.to_le_bytes();
-                    out.extend_from_slice(&[(0, lo), (1, hi)]);
-                } else {
-                    note_on(out, 0, freq, PULSE, (0x00, 0x80), 0x300);
-                    self.charging = true;
-                }
-            }
-            _ if self.charging => {
-                off(out, 0);
-                self.charging = false;
-            }
-            _ => {}
-        }
     }
 }
 
@@ -423,12 +396,9 @@ mod tests {
         let _ = std::fs::write(path, wav);
     }
 
-    const ALL: [Sfx; 16] = [
-        Sfx::Shroom,
-        Sfx::Grab,
-        Sfx::Jump, Sfx::Bump, Sfx::Land, Sfx::Bounce, Sfx::Crumble, Sfx::Knock,
-        Sfx::Splash(12), Sfx::Spore, Sfx::Warn, Sfx::Beat(12), Sfx::Death, Sfx::Escape,
-        Sfx::Move, Sfx::Select,
+    const ALL: [Sfx; 15] = [
+        Sfx::Jump, Sfx::Land, Sfx::Boing, Sfx::Coin, Sfx::Part, Sfx::Power, Sfx::Grow, Sfx::Jolt,
+        Sfx::Hit, Sfx::Snow, Sfx::Whistle, Sfx::Horn, Sfx::Cheer, Sfx::TimeUp, Sfx::Start,
     ];
 
     /// Also writes `target/sfx.wav` for listening.
@@ -439,43 +409,33 @@ mod tests {
         // Twice over, to catch a sound that only works on a fresh voice.
         for sfx in ALL.iter().chain(&ALL) {
             let one = [*sfx];
-            let s = render(&mut player, 90, |t| Cue {
+            let s = render(&mut player, 120, |t| Cue {
                 effects: if t == 0 { &one } else { &[] },
                 ..Cue::default()
             });
-            let sounding = &s[..s.len() / 6];
+            let sounding = &s[..s.len() / 10];
             assert!(loudness(sounding) > 100.0, "{sfx:?}: {}", loudness(sounding));
             all.extend(s);
         }
         save("sfx", &all);
     }
 
-    /// Also writes `target/title.wav` and `target/cave.wav`.
+    /// Also writes `target/bass.wav` and `target/carol0.wav` onwards.
     #[test]
-    fn both_tunes_are_audible_and_the_cave_one_is_quieter() {
-        let play = |track, name| {
+    fn the_bass_and_every_carol_are_audible_and_a_near_carol_is_louder() {
+        let play = |track, carol, name: &str| {
             let mut player = Player::new();
-            let s = render(&mut player, 60 * 30, |_| Cue { track: Some(track), ..Cue::default() });
+            let s = render(&mut player, 60 * 20, |_| Cue { track, carol, ..Cue::default() });
             save(name, &s);
             loudness(&s)
         };
-        let (title, cave) = (play(Track::Title, "title"), play(Track::Cave, "cave"));
-        assert!(title > 300.0 && cave > 80.0, "{title} {cave}");
-        assert!(cave < title, "{cave} against {title}");
-    }
-
-    #[test]
-    fn the_charge_is_heard_and_climbs() {
-        let mut player = Player::new();
-        let s = render(&mut player, 78, |t| Cue { charge: Some(1 + t as i32 * 2 / 5), ..Cue::default() });
-        // Count crossings of the average as a rough pitch.
-        let pitch = |s: &[i16]| {
-            let mean = s.iter().map(|&v| i64::from(v)).sum::<i64>() / s.len() as i64;
-            s.windows(2).filter(|w| (i64::from(w[0]) < mean) != (i64::from(w[1]) < mean)).count()
-        };
-        let tenth = s.len() / 10;
-        assert!(loudness(&s[..tenth]) > 100.0);
-        assert!(pitch(&s[s.len() - tenth..]) > 2 * pitch(&s[tenth..2 * tenth]));
+        assert!(play(Some(Track::Play), None, "bass") > 100.0);
+        assert!(play(Some(Track::Title), None, "title") > 300.0);
+        for n in 0..crate::music::CAROLS {
+            let near = play(None, Some((n, 14)), &format!("carol{n}"));
+            let far = play(None, Some((n, 3)), "far");
+            assert!(near > 150.0 && far < near * 0.6, "carol {n}: {near} {far}");
+        }
     }
 
     #[test]
@@ -485,7 +445,7 @@ mod tests {
             player.muted = muted;
             let s = render(&mut player, 240, |_| Cue {
                 track: Some(Track::Title),
-                effects: &[Sfx::Death],
+                effects: &[Sfx::Horn],
                 paused,
                 ..Cue::default()
             });

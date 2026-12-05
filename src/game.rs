@@ -5,7 +5,9 @@ use winit::keyboard::KeyCode;
 use crate::demo::Bot;
 use crate::input::Input;
 use crate::levels::{YEARS, Year};
+use crate::music::Track;
 use crate::records::{NAME, Records, Score};
+use crate::sound::{Cue, Sfx};
 use crate::vehicles::{KINDS, Parade};
 use crate::video::SUB;
 use crate::world::{PARADE, World};
@@ -63,6 +65,9 @@ pub struct Game {
     pub quit: bool,
     fire_was: bool,
     bot: Bot,
+    /// Effects to play for this tick.
+    pub sounds: Vec<Sfx>,
+    pub muted: bool,
 }
 
 pub fn world_for(year: &Year) -> World {
@@ -87,6 +92,8 @@ impl Game {
             quit: false,
             fire_was: false,
             bot: Bot::new(),
+            sounds: Vec::new(),
+            muted: false,
         }
     }
 
@@ -140,7 +147,24 @@ impl Game {
         self.enter(mode);
     }
 
+    /// What should be heard now.
+    pub fn cue(&self) -> Cue<'_> {
+        let (track, carol) = match self.mode {
+            Mode::Title | Mode::Scores | Mode::Cast | Mode::Table | Mode::Naming => (Some(Track::Title), None),
+            // The demo plays on under the title tune.
+            Mode::Demo => (Some(Track::Title), None),
+            Mode::Playing => (Some(Track::Play), self.world.carol()),
+            Mode::Ready | Mode::Won { .. } | Mode::TimeUp => (None, None),
+        };
+        Cue { track, carol, effects: &self.sounds, paused: self.paused }
+    }
+
     pub fn tick(&mut self, input: &Input) {
+        self.sounds.clear();
+        // M mutes, except when it is a letter of your name.
+        if self.mode != Mode::Naming && input.mute_pressed() {
+            self.muted = !self.muted;
+        }
         let fire = input.stick().fire;
         let pressed = fire && !self.fire_was;
         self.fire_was = fire;
@@ -199,6 +223,7 @@ impl Game {
     fn attract(&mut self, pressed: bool) {
         if pressed {
             self.banked = 0;
+            self.sounds.push(Sfx::Start);
             self.start_year(0);
             return;
         }
@@ -219,11 +244,14 @@ impl Game {
 
     fn play(&mut self, input: &Input) {
         self.world.tick(input.stick());
+        self.sounds.extend(self.world.events.iter().map(|&e| Sfx::from(e)));
         if self.world.at.x >= (self.world.parade.length + LEAD) * SUB {
             let worn = self.world.worn.len() as u32 * WORN_POUNDS;
             let spare = (self.left() / 60) as u32 * SPARE_POUNDS;
+            self.sounds.push(Sfx::Cheer);
             self.enter(Mode::Won { worn, spare });
         } else if self.left() == 0 {
+            self.sounds.push(Sfx::TimeUp);
             self.enter(Mode::TimeUp);
         }
     }

@@ -11,6 +11,7 @@ mod input;
 mod item_art;
 mod items;
 mod levels;
+mod music;
 mod records;
 mod palette;
 mod render;
@@ -18,6 +19,7 @@ mod rng;
 mod scenery;
 mod screens;
 mod shot;
+mod sound;
 mod tractors;
 mod vehicles;
 mod video;
@@ -39,6 +41,7 @@ use clock::Clock;
 use game::Game;
 use input::Input;
 use render::Renderer;
+use sound::{Audio, Player};
 use video::{Frame, HEIGHT, WIDTH};
 
 struct App {
@@ -48,6 +51,8 @@ struct App {
     renderer: Renderer,
     game: Game,
     input: Input,
+    audio: Audio,
+    player: Player,
     modifiers: ModifiersState,
     last: Instant,
     clock: Clock,
@@ -66,6 +71,8 @@ impl App {
             renderer: Renderer::new(),
             game,
             input: Input::new(),
+            audio: Audio::new(),
+            player: Player::new(),
             modifiers: ModifiersState::empty(),
             last: Instant::now(),
             clock: Clock::default(),
@@ -87,6 +94,8 @@ impl App {
     fn tick(&mut self) {
         self.input.poll_gamepads();
         self.game.tick(&self.input);
+        self.player.muted = self.game.muted;
+        self.audio.send(self.player.tick(self.game.cue()));
         self.input.end_tick();
     }
 
