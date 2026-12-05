@@ -4,15 +4,53 @@ use crate::items::What;
 use crate::tractors::bulb;
 use crate::video::{Frame, rgb};
 
+/// A prize waiting to be had: it bobs, glows and twinkles. `seed` sets its
+/// place in the cycle.
+pub fn prize(f: &mut Frame, what: What, x: i32, y: i32, ticks: u64, seed: u64) {
+    let t = ticks + seed * 7;
+    let y = y + ((t as f32 * 0.11).sin() * 2.5).round() as i32;
+    // A pulsing halo behind it.
+    let pulse = 0.5 + 0.5 * (t as f32 * 0.14).sin();
+    for dy in -10..=10 {
+        for dx in -10..=10 {
+            let d = ((dx * dx + dy * dy) as f32).sqrt() / 10.0;
+            if d < 1.0 {
+                f.blend(x + dx, y + dy, rgb(255, 235, 150), (1.0 - d) * (0.25 + 0.4 * pulse));
+            }
+        }
+    }
+    item(f, what, x, y, ticks, seed);
+    // Sparkles open and close at points around it, one after another.
+    for (n, (dx, dy)) in [(-8, -6), (8, -3), (-6, 6), (6, 7)].into_iter().enumerate() {
+        let phase = (t + n as u64 * 12) % 48;
+        if phase < 18 {
+            let arm = 3 - (phase as i32 - 9).abs() / 3;
+            f.rect(x + dx - arm, y + dy, arm * 2 + 1, 1, rgb(255, 255, 255));
+            f.rect(x + dx, y + dy - arm, 1, arm * 2 + 1, rgb(255, 255, 255));
+        }
+    }
+}
+
+/// A coin streaming in, with a tail back to where it was.
+pub fn flyer(f: &mut Frame, x: i32, y: i32, tail: (i32, i32), ticks: u64) {
+    for n in 1..=4 {
+        let (tx, ty) = (x - tail.0 * n, y - tail.1 * n);
+        let fade = 1.0 - n as f32 * 0.2;
+        f.rect(tx, ty, 2, 2, crate::palette::scale(rgb(255, 220, 90), fade));
+    }
+    // Spinning faster than a waiting coin.
+    item(f, What::Coin, x, y, ticks * 3, 0);
+}
+
 /// An item centred on `(x, y)`.
-pub fn item(f: &mut Frame, what: What, x: i32, y: i32, ticks: u64) {
+pub fn item(f: &mut Frame, what: What, x: i32, y: i32, ticks: u64, seed: u64) {
     let white = rgb(245, 248, 255);
     let red = rgb(225, 30, 50);
     let gold = rgb(255, 205, 40);
     match what {
         What::Coin => {
-            // Spinning: wide, narrow, edge on, narrow.
-            let half = [3, 2, 0, 2][((ticks / 7 + x.unsigned_abs() as u64 / 14) % 4) as usize];
+            // Spinning, from face on to edge on and back.
+            let half = [3, 3, 2, 1, 0, 1, 2, 3][((ticks / 4 + seed) % 8) as usize];
             f.rect(x - half, y - 2, half * 2 + 1, 5, gold);
             f.rect(x - (half - 1).max(0), y - 3, (half - 1).max(0) * 2 + 1, 7, gold);
             f.rect(x - half / 2, y - 2, 1, 4, rgb(255, 250, 190));

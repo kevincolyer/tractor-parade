@@ -1,7 +1,8 @@
 //! What there is to collect, and where it is. Pure.
 
 use crate::rng::Rng;
-use crate::vehicles::{Entry, KINDS, Parade};
+use crate::vehicles::{Entry, KINDS, Material, Parade};
+use crate::video::SUB;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum What {
@@ -76,24 +77,72 @@ pub fn lay(parade: &Parade, seed: u64) -> Vec<Item> {
             let y = top(e.kind, middle - 5, middle + 5) + 9;
             all.push(Item { what, x: e.x + i64::from(middle), y });
         }
-        // Coins on the road underneath, along the top, or in an arc ahead.
+        // Coins along the top, or in an arc over the gap ahead. Not over a
+        // hitch, which is too narrow to get into.
         let coin = |x: i64, y: i64| Item { what: What::Coin, x, y };
-        match rng.below(3) {
-            0 => all.extend((0..3).map(|n| coin(e.x + i64::from(middle - 14 + n * 14), 6))),
-            1 => all.extend((0..3).map(|n| {
+        let next = parade.entries.get(i + 1);
+        match next {
+            Some(next) if !KINDS[e.kind].towed && rng.below(2) == 0 => {
+                let end = e.x + i64::from(length);
+                let middle = (end + next.x) / 2;
+                all.extend([(-10, 30), (0, 40), (10, 30)].map(|(dx, y)| coin(middle + dx, y)));
+            }
+            _ => all.extend((0..3).map(|n| {
                 let x = 8 + n * (length - 16) / 2;
                 let clear = if prize.is_some() && n == 1 { 21 } else { 7 };
                 coin(e.x + i64::from(x), top(e.kind, x - 4, x + 4) + clear)
             })),
-            _ => {
-                let end = e.x + i64::from(length);
-                all.extend([(-2, 30), (8, 40), (18, 30)].map(|(dx, y)| coin(end + dx, y)));
-            }
         }
     }
-    // Drop any that would be buried in the vehicle next along.
-    all.retain(|item| !parade.entries.iter().any(|e| buried(item, e)));
+    // Drop any that are buried, or that you could grow too big to get at.
+    all.retain(|item| !parade.entries.iter().any(|e| buried(item, e)) && reachable(item, parade));
     all
+}
+
+/// Whether even the biggest tractor has somewhere to be that touches `item`.
+fn reachable(item: &Item, parade: &Parade) -> bool {
+    let big = &SIZES[SIZES.len() - 1];
+    let near: Vec<&Entry> = parade.entries.iter().filter(|e| (e.x - item.x).abs() < 150).collect();
+    let free = |x: i64, y: i64| {
+        !near.iter().any(|e| {
+            KINDS[e.kind].parts.iter().filter(|p| p.material != Material::Roof).any(|p| {
+                let left = e.x + i64::from(p.x);
+                x < left + i64::from(p.w)
+                    && x + big.w > left
+                    && y < i64::from(p.high)
+                    && y + big.h > i64::from(p.low)
+            })
+        })
+    };
+    (item.x - R - big.w + 1..item.x + R)
+        .any(|x| ((item.y - R - big.h + 1).max(0)..item.y + R).any(|y| free(x, y)))
+}
+
+/// Where the tractor's back is held on screen, so where the view starts.
+pub const HOLD: i64 = 120;
+
+/// Coins on the road travel with the dotted line, which moves at four fifths of
+/// the view's pace. How far it has gone, in 1/SUB, with the tractor at `x` and
+/// the parade `travelled` along (both in 1/SUB).
+pub fn line(x: i64, travelled: i64) -> i64 {
+    (x - HOLD * SUB + travelled) * 4 / 5
+}
+
+/// A run of three road coins every so often along the line, after a clear start.
+const RUN_EVERY: i64 = 230;
+const RUN_FROM: i64 = 1;
+pub const ROAD_COIN_Y: i64 = 6;
+
+/// Road coins from `from` to `to` along the line: a number for each, and where.
+pub fn road_coins(seed: u64, from: i64, to: i64) -> impl Iterator<Item = (i64, i64)> {
+    let first = (from.div_euclid(RUN_EVERY) - 1).max(RUN_FROM);
+    (first..=to.div_euclid(RUN_EVERY)).flat_map(move |n| {
+        let mut rng = Rng::new(seed ^ (n as u64).wrapping_mul(0xA24B_AED4_963E_E407));
+        rng.next();
+        let start = n * RUN_EVERY + i64::from(rng.below(120));
+        (0..3).map(move |k| (n * 3 + k, start + k * 14))
+    })
+    .filter(move |&(_, at)| at >= from && at < to)
 }
 
 fn buried(item: &Item, e: &Entry) -> bool {
@@ -124,9 +173,25 @@ mod tests {
     }
 
     #[test]
+    fn the_biggest_tractor_can_reach_everything_and_none_is_on_the_road() {
+        let p = Parade::new(1987, 100);
+        for item in lay(&p, 1987) {
+            assert!(reachable(&item, &p), "{item:?}");
+            assert!(item.y > ROAD_COIN_Y, "{item:?}");
+        }
+    }
+
+    #[test]
+    fn road_coins_come_in_threes_and_keep_their_numbers() {
+        let all: Vec<_> = road_coins(3, 0, 5000).collect();
+        assert!(all.len() > 40);
+        assert!(road_coins(3, 1000, 2000).all(|c| all.contains(&c)));
+    }
+
+    #[test]
     fn there_are_coins_enough_to_grow_big_and_every_prize() {
         let all = lay(&Parade::new(1987, 100), 1987);
-        assert!(all.iter().filter(|i| i.what == What::Coin).count() > 3 * SIZES[3].coins as usize);
+        assert!(all.iter().filter(|i| i.what == What::Coin).count() > 2 * SIZES[3].coins as usize);
         for what in [What::Lights, What::Horn, What::Tree, What::SantaHat, What::Star] {
             assert!(all.iter().any(|i| i.what == what), "{what:?}");
         }

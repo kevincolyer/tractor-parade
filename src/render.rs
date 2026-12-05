@@ -3,8 +3,8 @@
 use crate::crowd;
 use crate::font::Font;
 use crate::hazards;
-use crate::items::What;
-use crate::game::{Game, HOLD};
+use crate::items::{self, HOLD, What};
+use crate::game::Game;
 use crate::hazard_art;
 use crate::item_art;
 use crate::palette::{self, AMBER, SKY, WHITE};
@@ -107,10 +107,15 @@ impl Renderer {
         let (x, y) = (at.x.div_euclid(SUB), at.y.div_euclid(SUB));
         let rolled = (exact + HOLD * SUB).div_euclid(SUB);
         let world = &game.world;
-        for item in world.items.iter().chain(&world.rain) {
+        for item in &world.items {
             let sx = item.x - from;
-            if (-8..i64::from(W) + 8).contains(&sx) {
-                item_art::item(f, item.what, sx as i32, ground - item.y as i32, ticks);
+            if (-12..i64::from(W) + 12).contains(&sx) {
+                let (sx, sy, seed) = (sx as i32, ground - item.y as i32, item.x as u64 / 14);
+                if item.what == What::Coin {
+                    item_art::item(f, item.what, sx, sy, ticks, seed);
+                } else {
+                    item_art::prize(f, item.what, sx, sy, ticks, seed);
+                }
             }
         }
         // Flash while nothing more can happen to you.
@@ -135,10 +140,23 @@ impl Renderer {
         for e in &near {
             hazard_art::smoke(f, e, (e.x - from) as i32, ground, world.ticks);
         }
+        // Road coins have a layer of their own, keeping pace with the line.
+        if let Some(seed) = world.road {
+            let line = exact * 4 / 5;
+            let along = line.div_euclid(SUB);
+            f.on_near(0, line.rem_euclid(SUB), |f| {
+                for (n, at) in items::road_coins(seed, along - 8, along + i64::from(W) + 8) {
+                    if !world.had.contains(&n) {
+                        let sy = ground - items::ROAD_COIN_Y as i32;
+                        item_art::item(f, What::Coin, (at - along) as i32, sy, ticks, n as u64);
+                    }
+                }
+            });
+        }
         // Things on the road share a layer, slid by screen pixels.
         if let Some(seed) = world.road {
             let along = exact.div_euclid(SUB);
-            f.on_near(0, exact.rem_euclid(SUB), |f| {
+            f.on_near(1, exact.rem_euclid(SUB), |f| {
                 for (spec, left, n) in hazards::road(seed, along - 8, along + i64::from(W) + 8, world.ticks) {
                     // What the horn has seen off is gone.
                     if !world.cleared.contains(&n) {
@@ -150,6 +168,14 @@ impl Renderer {
         if let Some(ball) = world.snowball {
             let (bx, by) = ball.at();
             hazard_art::snowball(f, (bx - from) as i32, ground - by as i32);
+        }
+        let mix = |a: i64, b: i64| a + ((b - a) as f64 * f64::from(alpha)) as i64;
+        for c in &world.flyers {
+            let sx = (mix(c.was.x, c.at.x).div_euclid(SUB) - from) as i32;
+            let sy = ground - mix(c.was.y, c.at.y).div_euclid(SUB) as i32;
+            // The tail trails behind its motion.
+            let tail = ((c.at.x - c.was.x) / SUB, (c.was.y - c.at.y) / SUB);
+            item_art::flyer(f, sx, sy, (tail.0 as i32, tail.1 as i32), ticks);
         }
         if world.blasting > 0 {
             let (width, height) = world.body();
@@ -169,7 +195,7 @@ impl Renderer {
         {
             let along = exact * fifths / 5;
             let whole = along.div_euclid(SUB);
-            f.on_near(row + 1, along.rem_euclid(SUB), |f| {
+            f.on_near(row + 2, along.rem_euclid(SUB), |f| {
                 if row == 0 {
                     // A barrier rope between the crowd and the road.
                     for (x, _) in visible(whole, 40) {
@@ -200,11 +226,11 @@ impl Renderer {
         // Money raised in the middle; coins in hand and what you wear beside it.
         let money = format!("£{}", world.pounds);
         f.text(&self.font, W / 2 - money.chars().count() as i32 * 4, 3, &money, AMBER);
-        item_art::item(f, What::Coin, 58, 7, 0);
+        item_art::item(f, What::Coin, 58, 7, 0, 0);
         f.text(&self.font, 66, 3, &world.coins.to_string(), WHITE);
         for (i, &part) in world.worn.iter().enumerate() {
             let x = 236 + i as i32 * 14;
-            item_art::item(f, part, x, 7, 0);
+            item_art::item(f, part, x, 7, 0, 0);
             if part == What::Horn {
                 for n in 0..world.blasts as i32 {
                     f.rect(x - 4 + n * 3, 13, 2, 2, WHITE.top);
@@ -214,7 +240,7 @@ impl Renderer {
         // A bar runs down while a power-up lasts.
         for (what, left, x) in [(What::SantaHat, world.boost, 104), (What::Star, world.lit, 138)] {
             if left > 0 {
-                item_art::item(f, what, x, 7, 0);
+                item_art::item(f, what, x, 7, 0, 0);
                 f.rect(x + 7, 6, left as i32 / 24 + 1, 3, AMBER.top);
             }
         }

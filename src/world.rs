@@ -6,7 +6,7 @@
 
 use crate::hazards::{self, Effect, Road, Snowball};
 use crate::input::Stick;
-use crate::items::{self, Item, SIZES, What};
+use crate::items::{self, HOLD, Item, SIZES, What};
 use crate::rng::Rng;
 use crate::vehicles::{KINDS, Material, Parade};
 use crate::video::SUB;
@@ -26,8 +26,13 @@ const BLAST_TICKS: u32 = 30;
 const BOOST: u32 = 360;
 const LIT: u32 = 480;
 const BOOSTED: i64 = SUB * 2;
-/// While fully lit, coins this much further off are drawn in.
-const PULL: i64 = 28;
+/// While fully lit, a passed coin sets off after you this often, from no
+/// further back than this; it starts slowly and gathers speed.
+const STREAM_EVERY: u32 = 5;
+const STREAM_FROM: i64 = 130;
+const STREAM_START: i64 = SUB;
+const STREAM_GAIN: i64 = SUB / 8;
+const STREAM_FASTEST: i64 = SUB * 6;
 
 /// How fast the parade moves along its route, per tick: half a pixel.
 pub const PARADE: i64 = SUB / 2;
@@ -82,6 +87,14 @@ pub struct Pos {
     pub y: i64,
 }
 
+/// A coin flying to you. In 1/SUB.
+#[derive(Clone, Copy, Debug)]
+pub struct Flyer {
+    pub at: Pos,
+    pub was: Pos,
+    speed: i64,
+}
+
 pub struct World {
     pub parade: Parade,
     pub at: Pos,
@@ -109,8 +122,10 @@ pub struct World {
     /// Pounds raised.
     pub pounds: u32,
     pub items: Vec<Item>,
-    /// Coins raining down while fully lit.
-    pub rain: Vec<Item>,
+    /// Passed coins streaming in while fully lit.
+    pub flyers: Vec<Flyer>,
+    /// Road coins you have had.
+    pub had: Vec<i64>,
     /// Stolen parts you are wearing, the latest last.
     pub worn: Vec<What>,
     pub blasts: u32,
@@ -154,7 +169,8 @@ impl World {
             coins: 0,
             pounds: 0,
             items: Vec::new(),
-            rain: Vec::new(),
+            flyers: Vec::new(),
+            had: Vec::new(),
             worn: Vec::new(),
             blasts: 0,
             blasting: 0,
@@ -303,42 +319,81 @@ impl World {
         self.cleared.extend(ahead);
     }
 
+    /// Where the road coins are in the parade: their numbers and places, in
+    /// whole pixels, from `from` to `to`.
+    pub fn road_coins(&self, from: i64, to: i64) -> Vec<(i64, i64)> {
+        let Some(seed) = self.road else { return Vec::new() };
+        let line = items::line(self.at.x, self.ticks as i64 * PARADE);
+        // The line coordinate of a place in the parade.
+        let shift = (line - self.at.x).div_euclid(SUB) + HOLD;
+        items::road_coins(seed, from + shift, to + shift)
+            .filter(|(n, _)| !self.had.contains(n))
+            .map(|(n, at)| (n, at - shift))
+            .collect()
+    }
+
     fn collect(&mut self) {
-        let pull = if self.lit > 0 { PULL } else { 0 };
         let (w, h) = self.body();
         let (x, y) = (self.at.x.div_euclid(SUB), self.at.y.div_euclid(SUB));
-        let reach = |i: &Item| {
-            let r = items::R + if i.what == What::Coin { pull } else { 0 };
-            x < i.x + r && x + w > i.x - r && y < i.y + r && y + h > i.y - r
-        };
+        let r = items::R;
+        let reach = |ix: i64, iy: i64| x < ix + r && x + w > ix - r && y < iy + r && y + h > iy - r;
         let mut got = Vec::new();
         self.items.retain(|i| {
-            let taken = reach(i);
+            let taken = reach(i.x, i.y);
             if taken {
                 got.push(i.what);
             }
             !taken
         });
-        if self.lit > 0 && self.lit.is_multiple_of(10) {
-            let dx = i64::from(self.rng.below(160)) - 50;
-            self.rain.push(Item { what: What::Coin, x: x + dx, y: 130 });
-        }
-        // Raining coins fly to you.
-        let (cx, cy) = (x + w / 2, y + h / 2);
-        for coin in &mut self.rain {
-            coin.x += (cx - coin.x).clamp(-3, 3);
-            coin.y += (cy - coin.y).clamp(-3, 3);
-        }
-        self.rain.retain(|i| {
-            let taken = reach(i);
-            if taken {
-                got.push(i.what);
+        for (n, at) in self.road_coins(x - r, x + w + r) {
+            if reach(at, items::ROAD_COIN_Y) {
+                self.had.push(n);
+                got.push(What::Coin);
             }
-            !taken
+        }
+        if self.lit > 0 && self.lit.is_multiple_of(STREAM_EVERY) {
+            self.call_in(x);
+        }
+        let to = Pos { x: self.at.x + w * SUB / 2, y: self.at.y + h * SUB / 2 };
+        self.flyers.retain_mut(|c| {
+            c.was = c.at;
+            c.speed = (c.speed + STREAM_GAIN).min(STREAM_FASTEST);
+            c.at.x += (to.x - c.at.x).clamp(-c.speed, c.speed);
+            c.at.y += (to.y - c.at.y).clamp(-c.speed, c.speed);
+            let arrived = c.at == to;
+            if arrived {
+                got.push(What::Coin);
+            }
+            !arrived
         });
         for what in got {
             self.take(what);
         }
+    }
+
+    /// Send the nearest coin you have passed, if any, after you.
+    fn call_in(&mut self, x: i64) {
+        let missed = self
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| i.what == What::Coin && i.x + items::R <= x)
+            .max_by_key(|(_, i)| i.x)
+            .map(|(n, i)| (n, i.x, i.y));
+        let road = self.road_coins(x - 600, x - items::R).into_iter().max_by_key(|c| c.1);
+        let (from_x, from_y) = match (missed, road) {
+            (Some((n, ix, iy)), road) if road.is_none_or(|(_, at)| at <= ix) => {
+                self.items.remove(n);
+                (ix, iy)
+            }
+            (_, Some((n, at))) => {
+                self.had.push(n);
+                (at, items::ROAD_COIN_Y)
+            }
+            _ => return,
+        };
+        let at = Pos { x: from_x.max(x - STREAM_FROM) * SUB, y: from_y * SUB };
+        self.flyers.push(Flyer { at, was: at, speed: STREAM_START });
     }
 
     fn take(&mut self, what: What) {
@@ -858,13 +913,41 @@ mod tests {
     }
 
     #[test]
-    fn full_lights_rain_coins_that_reach_you() {
-        let mut w = World::with_hazards(Parade { entries: Vec::new(), length: 20_000 }, 5);
+    fn full_lights_stream_in_only_the_coins_you_have_passed() {
+        let mut w = single(0);
+        put(&mut w, 1000, 0);
+        let coin = |x| Item { what: What::Coin, x, y: 80 };
+        w.items = vec![coin(200), coin(900), coin(990), coin(1060)];
         w.take(What::Star);
-        for _ in 0..LIT + 100 {
+        for _ in 0..LIT {
             w.tick(IDLE);
         }
-        assert!(w.coins > 30 && w.rain.is_empty(), "{}", w.coins);
+        assert_eq!(w.coins, 3);
+        assert_eq!(w.items.iter().map(|i| i.x).collect::<Vec<_>>(), [1060]);
+        assert!(w.flyers.is_empty());
+    }
+
+    #[test]
+    fn road_coins_move_with_the_dotted_line_and_can_be_had() {
+        let mut w = World::with_hazards(Parade { entries: Vec::new(), length: 20_000 }, 5);
+        w.mercy = 100_000;
+        let first = |w: &World| w.road_coins(-200, 2000)[0];
+        let (n, before) = first(&w);
+        for _ in 0..100 {
+            w.tick(IDLE);
+        }
+        // The parade goes 50 pixels, and the line four fifths of that.
+        assert_eq!(first(&w), (n, before - 40));
+        // Drive at it; never mind the marshals.
+        for _ in 0..2000 {
+            w.from_road = false;
+            w.tick(RIGHT);
+            if w.had.contains(&n) {
+                break;
+            }
+        }
+        assert!(w.had.contains(&n), "{:?}", w.had);
+        assert!(w.coins > 0);
     }
 
     #[test]

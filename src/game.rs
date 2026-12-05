@@ -1,12 +1,11 @@
 //! Game state: the world, and pause and quit around it.
 
 use crate::input::Input;
+use crate::items::HOLD;
 use crate::vehicles::Parade;
 use crate::video::SUB;
 use crate::world::{PARADE, World};
 
-/// The screen column the tractor's back is held at.
-pub const HOLD: i64 = 120;
 
 pub struct Game {
     pub world: World,

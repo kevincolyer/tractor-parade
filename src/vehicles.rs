@@ -205,7 +205,7 @@ impl Parade {
                 entries.push(Entry { x, kind: tractor, paint: paint(&mut rng) });
                 x += i64::from(KINDS[tractor].length);
             }
-            x += i64::from(14 + rng.below(30) as i32);
+            x += i64::from(40 + rng.below(28) as i32);
         }
         Self { entries, length: x }
     }

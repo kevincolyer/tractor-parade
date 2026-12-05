@@ -228,6 +228,10 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
   vehicle passed). A shove or knock costs the latest part, or else five coins. Marshals can
   be cleared by the horn. All sizes can reach the front (tested). The proposed twists
   (buckets, carol chain, cheer meter) are not built. Not yet play-tested.
+- Stage 5 play-test: growing pace "getting good", air horn "great". Changed: wider gaps; every
+  coin reachable by the biggest tractor, none at a hitch; road coins travel with the dotted
+  line; prizes bob and twinkle; the star pulls in only coins already passed, streaming from
+  behind. Awaiting a re-check.
 
 ---
 
