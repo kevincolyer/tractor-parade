@@ -17,9 +17,9 @@ const fn seconds(s: u64) -> u64 {
 }
 
 pub const YEARS: [Year; 3] = [
-    Year { ago: 2, vehicles: 40, limit: seconds(120), stretch: 170, seed: 1987 },
-    Year { ago: 1, vehicles: 45, limit: seconds(130), stretch: 150, seed: 2027 },
-    Year { ago: 0, vehicles: 50, limit: seconds(140), stretch: 135, seed: 2028 },
+    Year { ago: 2, vehicles: 40, limit: seconds(180), stretch: 170, seed: 1987 },
+    Year { ago: 1, vehicles: 45, limit: seconds(190), stretch: 150, seed: 2027 },
+    Year { ago: 0, vehicles: 50, limit: seconds(200), stretch: 135, seed: 2028 },
 ];
 
 /// The calendar year it is now, so that the last parade is always this year's.

@@ -244,7 +244,7 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
 - Stage 6: title, year cards, countdown, scanner with the parade creeping to the farm, the lit
   combine at the front, the farm gate in the last moments, results with bonuses (£50 a part
   worn, £5 a second spare), name entry and a saved top ten. Three years ending with the current one
-  (from the system clock): 40, 45 and 50 vehicles (halved "for now"); 2:00, 2:10 and 2:20; road hazards closer each year (`levels.rs`, a table rather
+  (from the system clock): 40, 45 and 50 vehicles (halved "for now"); 3:00, 3:10 and 3:20 (a minute added after play-testing); road hazards closer each year (`levels.rs`, a table rather
   than text files). `Esc` goes to the title, then quits. Not yet play-tested.
 
 ---
