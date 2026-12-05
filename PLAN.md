@@ -238,7 +238,7 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
 - Decided: **a hit never takes money** (it is collected for charity). It costs the latest
   part, or if there is none, one size, which more coins win back.
 - Play-test: prizes now float above inflatables; Santa has eyes; each driver has an eye that
-  follows you.
+  looks ahead, and follows you only when you are close behind or going over the cab.
 
 ---
 

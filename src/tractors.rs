@@ -226,18 +226,24 @@ pub fn player(f: &mut Frame, left: i32, ground: i32, world: &World, turned: i64,
     }
 }
 
-/// A driver's eye, centred on their head at `(x, y)`, watching `look`.
+/// How far behind and ahead of a driver's head you catch their eye: from just
+/// behind their tractor until you are over the cab.
+const NOTICED: std::ops::RangeInclusive<i32> = -60..=16;
+
+/// A driver's eye, centred on their head at `(x, y)`. It looks ahead unless
+/// `look` is close behind or going over, which it follows.
 fn eye(f: &mut Frame, x: i32, y: i32, look: (i32, i32)) {
     // Which way to look: each of across and down is -1, 0 or 1.
-    let (dx, dy) = ((look.0 - x) as f32, (look.1 - y) as f32);
+    let (dx, dy) = if NOTICED.contains(&(look.0 - x)) { (look.0 - x, look.1 - y) } else { (1, 0) };
+    let (dx, dy) = (dx as f32, dy as f32);
     let far = dx.hypot(dy).max(1.0);
     let (dx, dy) = ((dx / far).round() as i32, (dy / far).round() as i32);
     f.rect(x - 1, y - 1, 3, 3, rgb(255, 255, 255));
     f.put(x + dx, y + dy, rgb(15, 10, 30));
 }
 
-/// Draw one vehicle with its back at screen column `left`. Its driver watches
-/// `look`, a place on screen.
+/// Draw one vehicle with its back at screen column `left`. You are at `look`
+/// on screen, for its driver to see.
 pub fn vehicle(f: &mut Frame, e: &Entry, left: i32, ground: i32, ticks: u64, look: (i32, i32)) {
     // The parade rolls at its own steady pace, however the view is moving.
     let turned = (ticks / 2) as i64;
