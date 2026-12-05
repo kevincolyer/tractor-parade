@@ -61,6 +61,18 @@ mod tests {
     }
 
     #[test]
+    fn every_year_has_an_antlered_sheep_you_will_meet() {
+        for y in &YEARS {
+            let mut w = World::with_hazards(Parade::of_vehicles(y.seed, y.vehicles), y.seed);
+            w.stretch = y.stretch;
+            let sheep = w.antler_sheep().expect("a sheep");
+            // It reaches you before the front of the parade can.
+            let at = sheep * y.stretch;
+            assert!(at < w.parade.length, "{} years ago: {at} of {}", y.ago, w.parade.length);
+        }
+    }
+
+    #[test]
     fn each_year_is_longer_busier_and_can_be_driven_with_time_to_spare() {
         for pair in YEARS.windows(2) {
             assert!(pair[1].vehicles > pair[0].vehicles && pair[1].limit > pair[0].limit);

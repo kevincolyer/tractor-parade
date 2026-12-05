@@ -91,6 +91,11 @@ pub struct Flyer {
     speed: i64,
 }
 
+/// How fast a vehicle rises and settles, in pixels a tick, and how far off it
+/// starts to rise as you come to it with the antlers on.
+const LIFT_SPEED: i64 = 2;
+const LIFT_AHEAD: i64 = 14;
+
 pub struct World {
     pub parade: Parade,
     pub at: Pos,
@@ -139,6 +144,10 @@ pub struct World {
     pub cleared: Vec<i64>,
     /// The most vehicles ever behind you.
     passed: usize,
+    /// How far each vehicle is pushed up, in pixels.
+    pub lift: Vec<i64>,
+    /// The antlers have been taken from their sheep.
+    pub stolen: bool,
     /// Ticks left unable to steer, and why.
     pub stunned: u32,
     pub sliding: u32,
@@ -150,7 +159,10 @@ pub struct World {
 impl World {
     pub fn new(parade: Parade) -> Self {
         let at = Pos { x: START * SUB, y: 0 };
+        let lift = vec![0; parade.entries.len()];
         Self {
+            lift,
+            stolen: false,
             parade,
             at,
             was: at,
@@ -218,14 +230,16 @@ impl World {
         let entries = &self.parade.entries;
         // Vehicles are in order, so only those near need looking at.
         let from = entries.partition_point(|e| e.x + i64::from(KINDS[e.kind].length) <= x);
-        entries[from..].iter().take_while(|e| e.x < x + w).any(|e| {
+        entries[from..].iter().enumerate().take_while(|(_, e)| e.x < x + w).any(|(i, e)| {
+            let lift = self.lift[from + i];
             KINDS[e.kind].parts.iter().any(|p| {
+                let (low, high) = (i64::from(p.low) + lift, i64::from(p.high) + lift);
                 let left = e.x + i64::from(p.x);
                 let across = x < left + i64::from(p.w) && x + w > left;
                 let up = if p.material == Material::Roof {
-                    falling && y == i64::from(p.high) - 1
+                    falling && y == high - 1
                 } else {
-                    y < i64::from(p.high) && y + h > i64::from(p.low)
+                    y < high && y + h > low
                 };
                 across && up
             })
@@ -262,6 +276,8 @@ impl World {
             self.jump_wanted = BUFFER;
         }
         self.fire_was = stick.fire;
+
+        self.lift_vehicles();
 
         if self.jump_wanted > 0 && (self.grounded || self.airborne_for < GRACE) {
             self.rise = SIZES[self.size].jump * SUB / 8;
@@ -302,6 +318,7 @@ impl World {
         if self.road.is_some() {
             self.hazards();
         }
+        self.steal();
         self.collect();
         self.overtake();
         self.resize();
@@ -319,7 +336,7 @@ impl World {
         let x = self.at.x.div_euclid(SUB) + self.travelled();
         let ahead: Vec<i64> = hazards::road(seed, self.stretch, x, x + BLAST_REACH, self.ticks)
             // A lamp post will not budge.
-            .filter(|(s, ..)| s.what != Road::Lamp)
+            .filter(|(s, _, n)| s.what != Road::Lamp && (self.stolen || self.antler_sheep() != Some(*n)))
             .map(|(.., n)| n)
             .collect();
         self.cleared.extend(ahead);
@@ -477,14 +494,14 @@ impl World {
 
     /// Whether the tractor is in a belch of smoke.
     pub fn in_smoke(&self) -> bool {
-        self.parade.entries.iter().any(|e| {
+        self.parade.entries.iter().zip(&self.lift).any(|(e, &lift)| {
             let Some((px, py)) = KINDS[e.kind].exhaust else { return false };
             hazards::belch(e.x, self.ticks).is_some()
                 && self.touches(
                     e.x + i64::from(px) - hazards::SMOKE_BACK,
                     hazards::SMOKE_BACK,
-                    i64::from(py),
-                    i64::from(py) + hazards::SMOKE_HIGH,
+                    i64::from(py) + lift,
+                    i64::from(py) + lift + hazards::SMOKE_HIGH,
                 )
         })
     }
@@ -554,10 +571,11 @@ impl World {
     }
 
     fn on_inflatable(&self) -> bool {
-        self.parade.entries.iter().any(|e| {
+        self.parade.entries.iter().zip(&self.lift).any(|(e, &lift)| {
             KINDS[e.kind].props.iter().any(|&(prop, px, low)| {
                 hazards::inflatable(prop).is_some_and(|(dx, w, h)| {
-                    self.touches(e.x + i64::from(px) + dx, w, i64::from(low), i64::from(low) + h)
+                    let low = i64::from(low) + lift;
+                    self.touches(e.x + i64::from(px) + dx, w, low, low + h)
                 })
             })
         })
@@ -607,6 +625,62 @@ impl World {
             }
             // Dealt with as a wall.
             Effect::Block => {}
+        }
+    }
+
+    /// With the antlers on, a vehicle you come to on the road rises until you
+    /// fit beneath it. It settles once it can do so without landing on you.
+    fn lift_vehicles(&mut self) {
+        let (w, h) = self.body();
+        let (x, y) = (self.at.x.div_euclid(SUB), self.at.y.div_euclid(SUB));
+        let antlers = self.worn.contains(&What::Antlers);
+        for i in 0..self.lift.len() {
+            let e = self.parade.entries[i];
+            let kind = KINDS[e.kind];
+            let near = x < e.x + i64::from(kind.length) + LIFT_AHEAD && x + w > e.x - LIFT_AHEAD;
+            if !near && self.lift[i] == 0 {
+                continue;
+            }
+            let under = kind.parts.iter().map(|p| i64::from(p.low)).min().unwrap_or(0);
+            let room = (h + 1 - under).max(0);
+            // Stay up while you are still beneath.
+            let beneath = self.lift[i] > 0 && y + h <= under + self.lift[i];
+            let want = if antlers && near && (self.at.y == 0 || beneath) { room } else { 0 };
+            if self.lift[i] < want {
+                self.lift[i] = (self.lift[i] + LIFT_SPEED).min(want);
+            } else if self.lift[i] > want {
+                let was = self.lift[i];
+                self.lift[i] = (was - LIFT_SPEED).max(want);
+                if self.hits(x, self.at.y, false) {
+                    self.lift[i] = was;
+                }
+            }
+        }
+    }
+
+    /// The stretch of road whose sheep wears the antlers: one a parade, well
+    /// along the way.
+    pub fn antler_sheep(&self) -> Option<i64> {
+        let seed = self.road?;
+        let length = self.parade.length;
+        hazards::road(seed, self.stretch, length / 2, length * 2, 0)
+            .find(|(s, ..)| s.what == Road::Sheep)
+            .map(|(.., n)| n)
+    }
+
+    /// Jumping over the sheep from the road takes its antlers.
+    fn steal(&mut self) {
+        let (Some(seed), Some(sheep)) = (self.road, self.antler_sheep()) else { return };
+        if self.stolen || !self.from_road || self.grounded {
+            return;
+        }
+        let travelled = self.travelled();
+        let x = self.at.x.div_euclid(SUB) + travelled;
+        let over = hazards::road(seed, self.stretch, x, x + self.body().0, self.ticks)
+            .any(|(s, _, n)| n == sheep && self.at.y.div_euclid(SUB) >= s.high);
+        if over {
+            self.stolen = true;
+            self.take(What::Antlers);
         }
     }
 
@@ -899,6 +973,60 @@ mod tests {
                 }
             }
             assert!(best / SUB >= w.parade.length, "size {size}");
+        }
+    }
+
+    #[test]
+    fn jumping_the_antlered_sheep_steals_them_and_only_that_sheep() {
+        let mut w = World::with_hazards(Parade { entries: Vec::new(), length: 4000 }, 5);
+        let sheep = w.antler_sheep().unwrap();
+        let (_, left, _) = hazards::road(5, w.stretch, 0, 20_000, 0).find(|&(.., n)| n == sheep).unwrap();
+        put(&mut w, left, 30);
+        w.grounded = false;
+        w.from_road = false;
+        w.tick(IDLE);
+        assert!(!w.stolen, "from a vehicle does not count");
+        let left = left - w.travelled();
+        put(&mut w, left, 30);
+        w.from_road = true;
+        w.tick(IDLE);
+        assert!(w.stolen && w.worn == [What::Antlers]);
+    }
+
+    #[test]
+    fn with_antlers_every_size_goes_under_every_kind_and_it_settles_after() {
+        for kind in 0..KINDS.len() {
+            for size in 0..SIZES.len() {
+                let mut w = single(kind);
+                w.size = size;
+                w.growth = SIZES[size].coins;
+                w.worn = vec![What::Antlers];
+                for _ in 0..300 {
+                    w.tick(RIGHT);
+                    assert_eq!(w.at.y, 0, "kind {kind} size {size}");
+                    assert!(!w.hits(w.at.x.div_euclid(SUB), w.at.y, false));
+                }
+                assert!(w.at.x / SUB > 140, "kind {kind} size {size}: {}", w.at.x / SUB);
+                assert_eq!(w.lift, [0]);
+            }
+        }
+    }
+
+    #[test]
+    fn losing_the_antlers_underneath_does_not_drop_the_vehicle_on_you() {
+        let mut w = single(3);
+        w.size = 3;
+        w.growth = SIZES[3].coins;
+        w.worn = vec![What::Antlers];
+        put(&mut w, -50, 0);
+        while w.at.x / SUB < 20 {
+            w.tick(RIGHT);
+        }
+        w.worn.clear();
+        for _ in 0..30 {
+            w.tick(IDLE);
+            assert!(w.lift[0] > 0 || w.size < 3);
+            assert!(!w.hits(w.at.x.div_euclid(SUB), w.at.y, false));
         }
     }
 

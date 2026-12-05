@@ -55,7 +55,8 @@ clock beats you: the parade reaching the farm entrance ends the run.
 |---|---|
 | Air horn blast | Startles drivers and clears hazards ahead |
 | Santa boost | Brief speed and invincibility |
-| Full lights | Crowd goes wild; coins rain down and are drawn to you |
+| Full lights | Coins you have passed stream in to you |
+| Rudolph's antlers (rare) | Worn by one sheep a parade; jump over it from the road. You fit under any vehicle, pushing it up. Lost like any part |
 
 ### Score
 
@@ -249,6 +250,8 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
 
 - Stage 6 play-test: timing "good". Changed: a year is won 50 pixels ahead of the combine; the
   parade's wheels stop whenever the road does (cards and results).
+
+- Added Rudolph's antlers (`World::antler_sheep`, `lift_vehicles`). Not yet play-tested.
 
 ---
 

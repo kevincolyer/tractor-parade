@@ -2,7 +2,7 @@
 //! solid pixels: blending there would not see the vehicles behind.
 
 use crate::hazards::{self, Road, Spec};
-use crate::tractors::bulb;
+use crate::tractors::{antler, bulb};
 use crate::vehicles::{Entry, KINDS};
 use crate::video::{Frame, rgb};
 
@@ -80,6 +80,20 @@ pub fn road(f: &mut Frame, spec: &Spec, x: i32, ground: i32, ticks: u64) {
             f.rect(x + 2, under - 4, 6, 4, rgb(255, 214, 110));
             f.rect(x + 3, under - 3, 4, 2, rgb(255, 250, 205));
             bulb(f, post, under - 10, 3, ticks);
+        }
+    }
+}
+
+/// Rudolph's antlers on the sheep with its left edge at `x`, with a red nose
+/// and twinkles so that you cannot miss it.
+pub fn antlered(f: &mut Frame, x: i32, ground: i32, ticks: u64) {
+    antler(f, x, ground - 12, -1);
+    antler(f, x + 4, ground - 12, 1);
+    f.rect(x - 2, ground - 9, 3, 3, rgb(255, 40, 40));
+    for (n, (dx, dy)) in [(-7, -18), (11, -20), (2, -25)].into_iter().enumerate() {
+        if (ticks + n as u64 * 13) % 40 < 16 {
+            f.rect(x + dx - 2, ground + dy, 5, 1, rgb(255, 255, 255));
+            f.rect(x + dx, ground + dy - 2, 1, 5, rgb(255, 255, 255));
         }
     }
 }

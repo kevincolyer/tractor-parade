@@ -1,7 +1,7 @@
 //! Drawing coins, parts, power-ups and the horn's blast.
 
 use crate::items::What;
-use crate::tractors::bulb;
+use crate::tractors::{antler, bulb};
 use crate::video::{Frame, rgb};
 
 /// A prize waiting to be had: it bobs, glows and twinkles. `seed` sets its
@@ -74,6 +74,11 @@ pub fn item(f: &mut Frame, what: What, x: i32, y: i32, ticks: u64, seed: u64) {
             }
             f.rect(x, y + 4, 1, 2, rgb(150, 95, 50));
             bulb(f, x, y - 6, 3, ticks);
+        }
+        What::Antlers => {
+            antler(f, x - 2, y + 3, -1);
+            antler(f, x + 2, y + 3, 1);
+            f.rect(x - 1, y + 3, 3, 2, red);
         }
         What::SantaHat => {
             for row in 0..7 {

@@ -147,6 +147,14 @@ pub fn wheels(f: &mut Frame, e: &Entry, left: i32, ground: i32, rolled: u64) {
     }
 }
 
+/// One antler rising from `(x, y)` and spreading to `side` (-1 or 1).
+pub fn antler(f: &mut Frame, x: i32, y: i32, side: i32) {
+    let horn = rgb(230, 190, 130);
+    for (dx, dy) in [(0, 0), (0, -1), (1, -2), (1, -3), (2, -4), (2, -5), (3, -3), (4, -4), (0, -4), (0, -5)] {
+        f.put(x + dx * side, y + dy, horn);
+    }
+}
+
 /// Your tractor, its back at `left` and its wheels standing on `ground`.
 /// `turned` is how far it has rolled along the road.
 pub fn player(f: &mut Frame, left: i32, ground: i32, world: &World, turned: i64, ticks: u64) {
@@ -217,6 +225,16 @@ pub fn player(f: &mut Frame, left: i32, ground: i32, world: &World, turned: i64,
         f.rect(x, y, 5, 2, rgb(210, 215, 230));
         f.rect(x + 5, y - 1, 2, 4, rgb(240, 245, 255));
     }
+    if world.worn.contains(&What::Antlers) {
+        let (x, y) = (left + across(7), ground - h - 1);
+        for side in [-1, 1] {
+            antler(f, x + side * 3, y, side);
+        }
+        // And the red nose.
+        let nose = ground - up(7);
+        f.rect(left + w - 1, nose - 1, 3, 3, rgb(255, 40, 40));
+        f.add(left + w + 2, nose, rgb(140, 0, 0));
+    }
     if world.worn.contains(&What::Tree) {
         let x = left + across(2);
         for row in 0..7 {
@@ -245,7 +263,16 @@ fn eye(f: &mut Frame, x: i32, y: i32, look: (i32, i32)) {
 /// Draw one vehicle with its back at screen column `left`. You are at `look`
 /// on screen, for its driver to see. `rolled` is the ticks the parade has been
 /// on the move.
-pub fn vehicle(f: &mut Frame, e: &Entry, left: i32, ground: i32, ticks: u64, rolled: u64, look: (i32, i32)) {
+pub fn vehicle(
+    f: &mut Frame,
+    e: &Entry,
+    left: i32,
+    ground: i32,
+    lift: i32,
+    ticks: u64,
+    rolled: u64,
+    look: (i32, i32),
+) {
     // The parade rolls at its own steady pace, however the view is moving.
     let turned = (rolled / 2) as i64;
     let kind: &Kind = KINDS[e.kind];
@@ -260,6 +287,8 @@ pub fn vehicle(f: &mut Frame, e: &Entry, left: i32, ground: i32, ticks: u64, rol
         f.blend(x, ground, 0, 0.5);
         f.blend(x, ground + 1, 0, 0.3);
     }
+    // Everything but the shadow goes up if you are pushing it.
+    let ground = ground - lift;
     if kind.towed {
         // The drawbar, reaching under the back of the tractor ahead.
         let from = left + kind.length - 2;

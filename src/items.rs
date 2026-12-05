@@ -12,6 +12,8 @@ pub enum What {
     Lights,
     Horn,
     Tree,
+    /// Rudolph's antlers, worn by one sheep: with them you fit under anything.
+    Antlers,
     /// Power-ups.
     SantaHat,
     Star,

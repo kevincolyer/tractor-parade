@@ -12,7 +12,7 @@ use crate::scenery;
 use crate::screens;
 use crate::tractors;
 use crate::world::PARADE;
-use crate::vehicles::KINDS;
+use crate::vehicles::{Entry, KINDS};
 use crate::video::{DASH, Frame, HEIGHT, SUB, WIDTH, rgb};
 
 const W: i32 = WIDTH as i32;
@@ -108,8 +108,12 @@ impl Renderer {
         // The drivers watch you.
         let (width, height) = game.world.body();
         let look = ((x - from + width / 2) as i32, ground - (y + height / 2) as i32);
+        let lift = |e: &Entry| {
+            let i = game.world.parade.entries.partition_point(|o| o.x < e.x);
+            game.world.lift[i] as i32
+        };
         for e in &near {
-            tractors::vehicle(f, e, (e.x - from) as i32, ground, ticks, rolled_on, look);
+            tractors::vehicle(f, e, (e.x - from) as i32, ground, lift(e), ticks, rolled_on, look);
         }
         let rolled = (exact + HOLD * SUB).div_euclid(SUB);
         let world = &game.world;
@@ -136,15 +140,16 @@ impl Renderer {
             let (width, height) = world.body();
             let over = KINDS[e.kind].parts.iter().any(|p| {
                 let left = e.x + i64::from(p.x);
-                x < left + i64::from(p.w) && x + width > left && y + height <= i64::from(p.low)
+                x < left + i64::from(p.w) && x + width > left && y + height <= i64::from(p.low) + i64::from(lift(e))
             });
-            if over {
-                tractors::wheels(f, e, (e.x - from) as i32, ground, rolled_on);
+            // While you are pushing it up, stay in view.
+            if over && lift(e) == 0 {
+                tractors::wheels(f, e, (e.x - from) as i32, ground - lift(e), rolled_on);
             }
         }
         // Smoke goes over everything, to hide what is in it.
         for e in &near {
-            hazard_art::smoke(f, e, (e.x - from) as i32, ground, world.ticks);
+            hazard_art::smoke(f, e, (e.x - from) as i32, ground - lift(e), world.ticks);
         }
         // Road coins have a layer of their own, keeping pace with the line.
         // Nothing on the road is drawn over the cards between years.
@@ -167,6 +172,7 @@ impl Renderer {
             // The farm entrance comes to meet the front of the parade.
             let farm = world.parade.length + LEAD + world.travelled() + game.left() as i64 * PARADE / SUB;
             let font = &self.font;
+            let antlered = world.antler_sheep().filter(|_| !world.stolen);
             f.on_near(1, exact.rem_euclid(SUB), |f| {
                 if (-70..i64::from(W) + 8).contains(&(farm - along)) {
                     screens::farm(f, font, (farm - along) as i32, ground, ticks);
@@ -175,6 +181,9 @@ impl Renderer {
                     // What the horn has seen off is gone.
                     if !world.cleared.contains(&n) {
                         hazard_art::road(f, spec, (left - along) as i32, ground, world.ticks);
+                        if antlered == Some(n) {
+                            hazard_art::antlered(f, (left - along) as i32, ground, world.ticks);
+                        }
                     }
                 }
             });
