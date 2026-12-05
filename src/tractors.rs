@@ -69,7 +69,7 @@ fn wheel(f: &mut Frame, cx: i32, ground: i32, w: Wheel, turned: i64, rim: Rim) {
             } else {
                 rim.0
             };
-            f.put(cx + x, cy + y, colour);
+            f.put_tyre(cx + x, cy + y, colour);
         }
     }
 }

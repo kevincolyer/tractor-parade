@@ -59,6 +59,8 @@ pub struct Frame {
     pub shift: i64,
     near: [Vec<Rgb>; NEAR],
     near_shift: [i64; NEAR],
+    /// Front-layer pixels that near layer 0 passes behind: the tyres.
+    tyre: Vec<bool>,
     /// How far the road line has moved left, in 1/SUB of a game pixel.
     pub dash_shift: i64,
     /// The road's colour between the dashes.
@@ -74,6 +76,7 @@ impl Frame {
             shift: 0,
             near: std::array::from_fn(|_| vec![CLEAR; WIDTH * HEIGHT]),
             near_shift: [0; NEAR],
+            tyre: vec![false; WIDTH * HEIGHT],
             dash_shift: 0,
             tarmac: 0,
         }
@@ -83,6 +86,7 @@ impl Frame {
     pub fn clear_layers(&mut self) {
         self.pix.fill(CLEAR);
         self.mid.fill(CLEAR);
+        self.tyre.fill(false);
         self.near.iter_mut().for_each(|l| l.fill(CLEAR));
     }
 
@@ -116,6 +120,14 @@ impl Frame {
     pub fn put(&mut self, x: i32, y: i32, c: Rgb) {
         if (0..WIDTH as i32).contains(&x) && (0..HEIGHT as i32).contains(&y) {
             self.pix[y as usize * WIDTH + x as usize] = c;
+        }
+    }
+
+    /// Put a pixel of a tyre, which things on near layer 0 go behind.
+    pub fn put_tyre(&mut self, x: i32, y: i32, c: Rgb) {
+        if (0..WIDTH as i32).contains(&x) && (0..HEIGHT as i32).contains(&y) {
+            self.tyre[y as usize * WIDTH + x as usize] = true;
+            self.put(x, y, c);
         }
     }
 
@@ -254,7 +266,11 @@ impl Frame {
             let row = (oy + y) * ow + ox;
             let near: [&[Rgb]; NEAR] = std::array::from_fn(|n| &self.near[n][sy * WIDTH..(sy + 1) * WIDTH]);
             for (i, (d, &(x, mx))) in out[row..row + dw].iter_mut().zip(&xmap).enumerate() {
-                let nearest = (0..NEAR).rev().map(|n| near[n][near_maps[n][i]]).find(|&c| c != CLEAR);
+                let nearest = (0..NEAR)
+                    .rev()
+                    .filter(|&n| n > 0 || !self.tyre[sy * WIDTH + x])
+                    .map(|n| near[n][near_maps[n][i]])
+                    .find(|&c| c != CLEAR);
                 *d = if let Some(c) = nearest {
                     c
                 } else if front[x] == DASH {
@@ -332,6 +348,17 @@ mod tests {
         f.scale_into(&mut out, 1920, 1080);
         assert_eq!(out[..1920].iter().position(|&p| p == 7), Some(497));
         assert_eq!(out[0], 1);
+    }
+
+    #[test]
+    fn the_lowest_near_layer_passes_behind_tyres() {
+        let mut f = Frame::new();
+        f.clear_layers();
+        f.put_tyre(10, 0, 3);
+        f.on_near(0, 0, |f| f.rect(0, 0, 20, 1, 7));
+        let mut out = vec![0u32; WIDTH * HEIGHT];
+        f.scale_into(&mut out, WIDTH, HEIGHT);
+        assert_eq!(out[9..12], [7, 3, 7]);
     }
 
     #[test]

@@ -240,6 +240,8 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
 - Play-test: prizes now float above inflatables; Santa has eyes; each driver has an eye that
   looks ahead, and follows you only when you are close behind or going over the cab.
 
+- Road coins now pass behind tyres (a mask in `video.rs`).
+
 ---
 
 ## 7. Where to pick up
