@@ -153,7 +153,7 @@ impl Renderer {
         }
         // Road coins have a layer of their own, keeping pace with the line.
         // Nothing on the road is drawn over the cards between years.
-        let road = world.road.filter(|_| game.mode == Mode::Playing);
+        let road = world.road.filter(|_| matches!(game.mode, Mode::Playing | Mode::Demo));
         if let Some(seed) = road {
             let line = exact * 4 / 5;
             let along = line.div_euclid(SUB);
@@ -248,7 +248,8 @@ impl Renderer {
         // The parade creeps towards the farm, and you move along it.
         const LONG: i32 = 120;
         let elapsed = 1.0 - game.left() as f32 / game.this_year().limit as f32;
-        let gone = if game.mode == Mode::Title { 0.0 } else { elapsed };
+        let attract = matches!(game.mode, Mode::Title | Mode::Scores | Mode::Cast);
+        let gone = if attract { 0.0 } else { elapsed };
         let rear = left + (gone * (right - left - LONG) as f32) as i32;
         f.rect(rear, 18, LONG, 3, rgb(210, 80, 70));
         for n in (0..LONG).step_by(10) {
@@ -257,7 +258,7 @@ impl Renderer {
         let along = rear + (progress * (LONG - 3) as f32) as i32;
         // Seconds left, which flash in the last half minute.
         let seconds = game.left().div_ceil(60);
-        if game.mode != Mode::Title && (seconds > 30 || game.ticks % 30 < 20) {
+        if !attract && (seconds > 30 || game.ticks % 30 < 20) {
             let ramp = if seconds > 30 { WHITE } else { AMBER };
             f.text(&self.font, 296, 3, &format!("{}:{:02}", seconds / 60, seconds % 60), ramp);
         }

@@ -101,6 +101,7 @@ fn underside(kind: usize) -> i64 {
     KINDS[kind].parts.iter().map(|p| i64::from(p.low)).min().unwrap_or(0)
 }
 
+#[derive(Clone)]
 pub struct World {
     pub parade: Parade,
     pub at: Pos,
@@ -964,8 +965,8 @@ mod tests {
 
     #[test]
     fn every_size_can_get_from_the_back_to_the_front() {
-        for size in 0..SIZES.len() {
-            let mut w = World::new(Parade::of_vehicles(1987, 100));
+        for (year, size) in crate::levels::YEARS.iter().flat_map(|y| (0..SIZES.len()).map(move |s| (y, s))) {
+            let mut w = World::new(Parade::of_vehicles(year.seed, year.vehicles));
             w.growth = SIZES[size].coins;
             w.size = size;
             let mut rng = Rng::new(5);

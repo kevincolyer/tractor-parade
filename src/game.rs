@@ -2,10 +2,11 @@
 
 use winit::keyboard::KeyCode;
 
+use crate::demo::Bot;
 use crate::input::Input;
 use crate::levels::{YEARS, Year};
 use crate::records::{NAME, Records, Score};
-use crate::vehicles::Parade;
+use crate::vehicles::{KINDS, Parade};
 use crate::video::SUB;
 use crate::world::{PARADE, World};
 use crate::items::HOLD;
@@ -18,10 +19,22 @@ pub const SPARE_POUNDS: u32 = 5;
 /// How long the year's card shows, and the shortest time a result stays.
 const READY: u32 = 180;
 const SETTLE: u32 = 60;
+/// How long each part of the attract mode lasts.
+pub const TITLE_TICKS: u32 = 720;
+pub const SCORES_TICKS: u32 = 420;
+pub const DEMO_TICKS: u32 = 1500;
+/// The cast's pages: prizes, hazards, then each vehicle in turn.
+pub const PAGE_TICKS: u32 = 420;
+pub const VEHICLE_TICKS: u32 = 150;
+pub const CAST_TICKS: u32 = PAGE_TICKS * 2 + VEHICLE_TICKS * KINDS.len() as u32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
+    /// The attract mode: title, scores, cast and demo in turn.
     Title,
+    Scores,
+    Cast,
+    Demo,
     /// The card before a year starts.
     Ready,
     Playing,
@@ -49,9 +62,10 @@ pub struct Game {
     pub paused: bool,
     pub quit: bool,
     fire_was: bool,
+    bot: Bot,
 }
 
-fn world_for(year: &Year) -> World {
+pub fn world_for(year: &Year) -> World {
     let mut world = World::with_hazards(Parade::of_vehicles(year.seed, year.vehicles), year.seed);
     world.stretch = year.stretch;
     world
@@ -72,6 +86,7 @@ impl Game {
             paused: false,
             quit: false,
             fire_was: false,
+            bot: Bot::new(),
         }
     }
 
@@ -148,13 +163,7 @@ impl Game {
         self.since += 1;
         let go = pressed && self.since > SETTLE;
         match self.mode {
-            Mode::Title => {
-                self.world.tick(Default::default());
-                if pressed {
-                    self.banked = 0;
-                    self.start_year(0);
-                }
-            }
+            Mode::Title | Mode::Scores | Mode::Cast | Mode::Demo => self.attract(pressed),
             Mode::Ready => {
                 if self.since >= READY || (pressed && self.since > 20) {
                     self.enter(Mode::Playing);
@@ -179,10 +188,32 @@ impl Game {
             }
             Mode::Naming => self.type_name(input),
             Mode::Table => {
-                if go {
+                if go || self.since > TITLE_TICKS {
                     self.to_title();
                 }
             }
+        }
+    }
+
+    /// Fire starts a game; otherwise each part gives way to the next.
+    fn attract(&mut self, pressed: bool) {
+        if pressed {
+            self.banked = 0;
+            self.start_year(0);
+            return;
+        }
+        let stick = if self.mode == Mode::Demo { self.bot.stick(&self.world) } else { Default::default() };
+        self.world.tick(stick);
+        match self.mode {
+            Mode::Title if self.since >= TITLE_TICKS => self.enter(Mode::Scores),
+            Mode::Scores if self.since >= SCORES_TICKS => self.enter(Mode::Cast),
+            Mode::Cast if self.since >= CAST_TICKS => {
+                self.world = world_for(&YEARS[0]);
+                self.bot = Bot::new();
+                self.enter(Mode::Demo);
+            }
+            Mode::Demo if self.since >= DEMO_TICKS => self.to_title(),
+            _ => {}
         }
     }
 
@@ -218,7 +249,8 @@ impl Game {
 
     /// Whether the parade is on the move.
     fn rolling(&self) -> bool {
-        !self.paused && matches!(self.mode, Mode::Title | Mode::Playing)
+        !self.paused
+            && matches!(self.mode, Mode::Title | Mode::Scores | Mode::Cast | Mode::Demo | Mode::Playing)
     }
 
     /// The left edge of the view in the parade, and how far the road has gone
@@ -314,6 +346,25 @@ mod tests {
         press(&mut g, KeyCode::Space);
         // Nothing raised, so no name to type.
         assert_eq!(g.mode, Mode::Table);
+    }
+
+    #[test]
+    fn the_attract_mode_goes_round_and_fire_starts_from_any_part() {
+        let mut g = Game::title(Records::in_memory());
+        for next in [Mode::Scores, Mode::Cast, Mode::Demo, Mode::Title] {
+            let was = g.mode;
+            while g.mode == was {
+                g.tick(&Input::keyboard_only());
+            }
+            assert_eq!(g.mode, next);
+        }
+        for after in [0, TITLE_TICKS, SCORES_TICKS, CAST_TICKS] {
+            wait(&mut g, after);
+            let from = g.mode;
+            press(&mut g, KeyCode::Space);
+            assert_eq!((g.mode, g.year, g.total()), (Mode::Ready, 0, 0), "{from:?}");
+            press(&mut g, KeyCode::Escape);
+        }
     }
 
     #[test]

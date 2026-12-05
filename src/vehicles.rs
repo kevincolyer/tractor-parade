@@ -205,6 +205,7 @@ pub struct Entry {
 }
 
 /// A line of vehicles, the first at the back, `length` pixels from end to end.
+#[derive(Clone)]
 pub struct Parade {
     pub entries: Vec<Entry>,
     pub length: i64,

@@ -2,6 +2,7 @@
 
 #![allow(dead_code)] // some helpers are first used by later stages
 
+#[derive(Clone)]
 pub struct Rng(u64);
 
 impl Rng {

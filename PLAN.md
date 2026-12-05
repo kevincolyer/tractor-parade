@@ -255,12 +255,16 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
 
 - Fixed: losing the antlers, or growing, underneath a vehicle could trap you.
 
+- Stage 7: attract mode goes round title (with scrolling message), top ten, cast and a demo
+  (`demo.rs` tries moves on a copy of the world). Fire starts from any of them. Not yet
+  play-tested.
+
 ---
 
 ## 7. Where to pick up
 
-Stages 0–5 are play-tested; stage 6 awaits the user's play-test (above all the time
-limits). **Next: stage 7, attract mode** (wait for the user's go-ahead).
+Stages 0–6 and the antlers are play-tested; stage 7 awaits the user's play-test. **Next:
+stage 8, sound** (wait for the user's go-ahead).
 
 - Sizes are in `SIZES` in `items.rs` (prices scale by `items::prices`); laying out of coins and prizes is `items::lay`.
 - Tuning knobs: constants at the top of `world.rs`, and `ROAD`, `STRETCH` in `hazards.rs`.

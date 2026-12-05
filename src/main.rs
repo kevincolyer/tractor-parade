@@ -2,6 +2,7 @@
 
 mod clock;
 mod crowd;
+mod demo;
 mod font;
 mod game;
 mod hazard_art;
