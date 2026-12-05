@@ -46,7 +46,7 @@ struct Instrument {
     pulse: u16,
 }
 
-const BASS_SOUND: Instrument = Instrument { wave: 0x40, ad: 0x09, sr: 0x56, pulse: 0x600 };
+const BASS_SOUND: Instrument = Instrument { wave: 0x40, ad: 0x06, sr: 0x26, pulse: 0x600 };
 // A quick decay, so that a distant carol is quiet from the start of each note.
 const CAROL_SOUND: Instrument = Instrument { wave: 0x10, ad: 0x13, sr: 0x07, pulse: 0 };
 
@@ -97,7 +97,7 @@ impl Music {
             let long = STEP * 64;
             (track == Some(Track::Title)).then_some(((self.ticks / long) as usize % CAROLS, 11))
         });
-        let bass = track.map(|t| (BASS, &BASS_SOUND, if t == Track::Play { 5 } else { 7 }));
+        let bass = track.map(|t| (BASS, &BASS_SOUND, if t == Track::Play { 2 } else { 4 }));
         let tune = carol.map(|(n, loud)| (TUNES[n % CAROLS], &CAROL_SOUND, loud.min(15)));
         let (step, into) = (self.ticks / STEP, self.ticks % STEP);
         self.ticks += 1;
