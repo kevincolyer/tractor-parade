@@ -243,8 +243,8 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
 - Road coins now pass behind tyres (a mask in `video.rs`).
 - Stage 6: title, year cards, countdown, scanner with the parade creeping to the farm, the lit
   combine at the front, the farm gate in the last moments, results with bonuses (£50 a part
-  worn, £5 a second spare), name entry and a saved top ten. Years 2026–2028: 80, 90 and 100
-  vehicles; 4:00, 4:20 and 4:35; road hazards closer each year (`levels.rs`, a table rather
+  worn, £5 a second spare), name entry and a saved top ten. Three years ending with the current one
+  (from the system clock): 40, 45 and 50 vehicles (halved "for now"); 2:00, 2:10 and 2:20; road hazards closer each year (`levels.rs`, a table rather
   than text files). `Esc` goes to the title, then quits. Not yet play-tested.
 
 ---

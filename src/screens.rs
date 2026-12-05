@@ -2,7 +2,7 @@
 
 use crate::font::Font;
 use crate::game::{Game, Mode};
-use crate::levels::YEARS;
+use crate::levels::{YEARS, current_year};
 use crate::palette::{AMBER, Ramp, WHITE};
 use crate::video::{Frame, WIDTH, rgb};
 
@@ -31,7 +31,7 @@ pub fn draw(f: &mut Frame, font: &Font, game: &Game) {
             centre(f, font, y, "PRESS FIRE", WHITE);
         }
     };
-    let year = game.this_year().year;
+    let year = current_year() - game.this_year().ago;
     match game.mode {
         Mode::Playing => {}
         Mode::Title => {

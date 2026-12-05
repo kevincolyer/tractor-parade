@@ -1,7 +1,8 @@
 //! The years: each is a longer parade with a busier road.
 
 pub struct Year {
-    pub year: u32,
+    /// How many years before the current one.
+    pub ago: u32,
     /// Vehicles in the parade, the combine at the front included.
     pub vehicles: usize,
     /// Ticks until the parade reaches the farm entrance.
@@ -16,10 +17,31 @@ const fn seconds(s: u64) -> u64 {
 }
 
 pub const YEARS: [Year; 3] = [
-    Year { year: 2026, vehicles: 80, limit: seconds(240), stretch: 170, seed: 1987 },
-    Year { year: 2027, vehicles: 90, limit: seconds(260), stretch: 150, seed: 2027 },
-    Year { year: 2028, vehicles: 100, limit: seconds(275), stretch: 135, seed: 2028 },
+    Year { ago: 2, vehicles: 40, limit: seconds(120), stretch: 170, seed: 1987 },
+    Year { ago: 1, vehicles: 45, limit: seconds(130), stretch: 150, seed: 2027 },
+    Year { ago: 0, vehicles: 50, limit: seconds(140), stretch: 135, seed: 2028 },
 ];
+
+/// The calendar year it is now, so that the last parade is always this year's.
+pub fn current_year() -> u32 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    year_of(since.map_or(0, |d| d.as_secs()))
+}
+
+/// The year, in UTC, `secs` after the start of 1970.
+fn year_of(secs: u64) -> u32 {
+    let mut days = secs / 86_400;
+    let mut year = 1970;
+    loop {
+        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+        let long = if leap { 366 } else { 365 };
+        if days < long {
+            return year;
+        }
+        days -= long;
+        year += 1;
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -28,6 +50,14 @@ mod tests {
     use crate::vehicles::Parade;
     use crate::video::SUB;
     use crate::world::World;
+
+    #[test]
+    fn the_year_comes_from_the_date_and_the_last_parade_is_this_year() {
+        assert_eq!(year_of(0), 1970);
+        // The last second of 2024 and the first of 2025.
+        assert_eq!((year_of(1_735_689_599), year_of(1_735_689_600)), (2024, 2025));
+        assert_eq!(YEARS.map(|y| y.ago), [2, 1, 0]);
+    }
 
     #[test]
     fn each_year_is_longer_busier_and_can_be_driven_with_time_to_spare() {
@@ -40,7 +70,7 @@ mod tests {
             let right = Stick { right: true, ..Stick::default() };
             while w.at.x < w.parade.length * SUB {
                 w.tick(right);
-                assert!(w.ticks < y.limit * 3 / 4, "{} takes too long: {}", y.year, w.parade.length);
+                assert!(w.ticks < y.limit * 3 / 4, "{} years ago takes too long: {}", y.ago, w.parade.length);
             }
         }
     }
