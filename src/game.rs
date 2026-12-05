@@ -3,10 +3,8 @@
 use crate::input::Input;
 use crate::vehicles::Parade;
 use crate::video::SUB;
-use crate::world::World;
+use crate::world::{PARADE, World};
 
-/// How fast the parade moves along its route, per tick: half a pixel.
-const PARADE: i64 = SUB / 2;
 /// The screen column the tractor's back is held at.
 pub const HOLD: i64 = 120;
 
@@ -19,7 +17,7 @@ pub struct Game {
 
 impl Game {
     pub fn new() -> Self {
-        Self { world: World::new(Parade::new(1987, 100)), ticks: 0, paused: false, quit: false }
+        Self { world: World::with_hazards(Parade::new(1987, 100), 1987), ticks: 0, paused: false, quit: false }
     }
 
     pub fn tick(&mut self, input: &Input) {

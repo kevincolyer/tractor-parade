@@ -2,7 +2,9 @@
 
 use crate::crowd;
 use crate::font::Font;
+use crate::hazards;
 use crate::game::{Game, HOLD};
+use crate::hazard_art;
 use crate::palette::{self, AMBER, SKY, WHITE};
 use crate::scenery;
 use crate::tractors;
@@ -102,7 +104,14 @@ impl Renderer {
         let at = game.world.at_alpha(alpha);
         let (x, y) = (at.x.div_euclid(SUB), at.y.div_euclid(SUB));
         let rolled = (exact + HOLD * SUB).div_euclid(SUB);
-        tractors::player(f, (x - from) as i32, ground - y as i32, rolled, ticks);
+        let world = &game.world;
+        // Flash while nothing more can happen to you.
+        if world.mercy == 0 || ticks % 8 < 5 {
+            tractors::player(f, (x - from) as i32, ground - y as i32, rolled, ticks);
+        }
+        if world.stunned > 0 || world.held > 0 {
+            hazard_art::dazed(f, (x - from) as i32, ground - y as i32, world.stunned > 0, ticks);
+        }
         // Underneath a vehicle, its near wheels pass in front of you.
         for e in &near {
             let over = KINDS[e.kind].parts.iter().any(|p| {
@@ -112,6 +121,29 @@ impl Renderer {
             if over {
                 tractors::wheels(f, e, (e.x - from) as i32, ground, ticks);
             }
+        }
+        for rake in &world.rakes {
+            let sx = rake.x - from;
+            if (-20..i64::from(W) + 20).contains(&sx) {
+                hazard_art::rake(f, sx as i32, ground, rake.low(world.ticks) as i32, ticks);
+            }
+        }
+        // Smoke goes over everything, to hide what is in it.
+        for e in &near {
+            hazard_art::smoke(f, e, (e.x - from) as i32, ground, world.ticks);
+        }
+        // Things on the road share a layer, slid by screen pixels.
+        if let Some(seed) = world.road {
+            let along = exact.div_euclid(SUB);
+            f.on_near(0, exact.rem_euclid(SUB), |f| {
+                for (spec, left) in hazards::road(seed, along - 8, along + i64::from(W) + 8, world.ticks) {
+                    hazard_art::road(f, spec, (left - along) as i32, ground, world.ticks);
+                }
+            });
+        }
+        if let Some(ball) = world.snowball {
+            let (bx, by) = ball.at();
+            hazard_art::snowball(f, (bx - from) as i32, ground - by as i32);
         }
     }
 
@@ -126,7 +158,7 @@ impl Renderer {
         {
             let along = exact * fifths / 5;
             let whole = along.div_euclid(SUB);
-            f.on_near(row, along.rem_euclid(SUB), |f| {
+            f.on_near(row + 1, along.rem_euclid(SUB), |f| {
                 if row == 0 {
                     // A barrier rope between the crowd and the road.
                     for (x, _) in visible(whole, 40) {

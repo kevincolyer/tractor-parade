@@ -215,16 +215,22 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
 - Verdict at the end of 2026-12-04: "this is looking fab". Paused here for the night.
 
 ---
+- Stage 4: hazards (`hazards.rs`, `hazard_art.rs`). Road level: potholes, speed bumps,
+  sheep, a dog and marshals, which pass under the vehicles, so underneath is not safe.
+  Overhead: bridges and branches (only catch you high on the tall tractors). Also lifting
+  rakes in some gaps, smoke clouds, bouncy inflatables and snowballs. Setbacks slide you
+  back, then you flash while safe. Checked by tests and headless shots; not yet play-tested.
+
+---
 
 ## 7. Where to pick up
 
-Stages 0–3 are done and play-tested. **Next: stage 4, hazards and setbacks** (wait for the
+Stages 0–3 are play-tested; stage 4 awaits the user's play-test (feel, frequency, fairness
+and smoothness of the road hazards). **Next: stage 5, collecting and upgrades** (wait for the
 user's go-ahead).
 
-- Hazards are listed in §1. Tiny, you can drive under the whole parade untroubled, so some
-  hazards must be at road level (suggested to the user, who has not objected or confirmed).
-- Setbacks drop an upgrade and slide you back; upgrades arrive in stage 5, so stage 4 starts
-  with the slide back.
+- Setbacks do not yet drop an upgrade; add that with upgrades in stage 5.
+- Tuning knobs: constants at the top of `world.rs`, and `ROAD`, `STRETCH` in `hazards.rs`.
 - Still to come: the lit combine at the front, the finish at the farm entrance and the clock
   (stage 6), and sound (stage 8; `sound.rs`, `music.rs`, `particles.rs`, `glow.rs` and
   `records.rs` are in `src/` but not wired in, hence the unused-dependency warnings).
@@ -233,8 +239,8 @@ user's go-ahead).
 
 ### How the picture is built (`video.rs`)
 
-Back (sky, stars), middle (houses and far crowd), front (road, vehicles, player), two near
-layers (our crowd), and a road-line marker. The sliding ones move by whole screen pixels;
+Back (sky, stars), middle (houses and far crowd), front (road, vehicles, player), three near
+layers (road hazards, then our crowd), and a road-line marker. The sliding ones move by whole screen pixels;
 keep any new scrolling thing on such a layer, at a speed that gives even steps at 5×, and
 take patterns and timing from world positions, never screen columns.
 

@@ -4,6 +4,8 @@ mod clock;
 mod crowd;
 mod font;
 mod game;
+mod hazard_art;
+mod hazards;
 mod input;
 mod palette;
 mod render;

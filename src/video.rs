@@ -44,8 +44,9 @@ const DASH_EVERY: usize = 32;
 const DASH_LONG: usize = 14;
 const PAINTED: Rgb = rgb(120, 118, 100);
 
-/// Sliding layers in front of the front layer, one for each row of the crowd.
-pub const NEAR: usize = 2;
+/// Sliding layers in front of the front layer: one for things on the road, and
+/// one for each row of the crowd.
+pub const NEAR: usize = 3;
 
 /// Layers put together as they are scaled to the window. The middle and near
 /// ones slide by whole *screen* pixels, so they move without juddering.

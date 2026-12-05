@@ -4,13 +4,36 @@
 //! the front, `y` up from the road. The vehicles do not move in this frame;
 //! the road does.
 
+use crate::hazards::{self, Effect, Rake, Road, Snowball};
 use crate::input::Stick;
+use crate::rng::Rng;
 use crate::vehicles::{KINDS, Material, Parade};
 use crate::video::SUB;
 
 /// The tiny tractor's size, in pixels. It fits under every vehicle.
 pub const TINY_W: i64 = 18;
 pub const TINY_H: i64 = 13;
+
+/// How fast the parade moves along its route, per tick: half a pixel.
+pub const PARADE: i64 = SUB / 2;
+
+/// A jolt's hop, and how long you crawl after it.
+const HOP: i64 = SUB * 3 / 2;
+const CRAWL: u32 = 60;
+/// How long a marshal holds you, and a snowball stuns you.
+const HELD: u32 = 45;
+const STUNNED: u32 = 40;
+/// Ticks and speed of being pushed back.
+const SHOVE: (u32, i64) = (20, SUB * 3 / 2);
+const KNOCK: (u32, i64) = (40, SUB * 2);
+/// Ticks after a mishap in which nothing else can happen.
+const MERCY: u32 = 90;
+/// How hard an inflatable throws you up.
+const BOING: i64 = SUB * 3;
+/// How hard smoke pushes you back.
+const SMOKE_PUSH: i64 = SUB / 2;
+/// Ticks between snowballs: the least, and how many more it may be.
+const THROW: (u32, u32) = (360, 360);
 
 /// Speed along the parade, each way.
 const DRIVE: i64 = SUB;
@@ -49,14 +72,60 @@ pub struct World {
     rise: i64,
     pub grounded: bool,
     airborne_for: u32,
+    /// Rising from your own jump, which letting go cuts short.
+    jumping: bool,
     jump_wanted: u32,
     fire_was: bool,
+    pub ticks: u64,
+    /// The road's layout of hazards; none for a clear run.
+    pub road: Option<u64>,
+    pub rakes: Vec<Rake>,
+    pub snowball: Option<Snowball>,
+    next_throw: u32,
+    rng: Rng,
+    bounces: u32,
+    /// Ticks left unable to steer, and why.
+    pub held: u32,
+    pub stunned: u32,
+    pub sliding: u32,
+    slide: i64,
+    pub crawling: u32,
+    pub mercy: u32,
 }
 
 impl World {
     pub fn new(parade: Parade) -> Self {
         let at = Pos { x: START * SUB, y: 0 };
-        Self { parade, at, was: at, rise: 0, grounded: true, airborne_for: 0, jump_wanted: 0, fire_was: false }
+        Self {
+            parade,
+            at,
+            was: at,
+            rise: 0,
+            grounded: true,
+            airborne_for: 0,
+            jumping: false,
+            jump_wanted: 0,
+            fire_was: false,
+            ticks: 0,
+            road: None,
+            rakes: Vec::new(),
+            snowball: None,
+            next_throw: THROW.0,
+            rng: Rng::new(1),
+            bounces: 0,
+            held: 0,
+            stunned: 0,
+            sliding: 0,
+            slide: 0,
+            crawling: 0,
+            mercy: 0,
+        }
+    }
+
+    /// A run with all the hazards, laid out from `seed`.
+    pub fn with_hazards(parade: Parade, seed: u64) -> Self {
+        let rakes = hazards::rakes(&parade);
+        Self { road: Some(seed), rakes, rng: Rng::new(seed), ..Self::new(parade) }
     }
 
     /// Whether a tractor with its back at `x` and wheels at `y` (whole pixels)
@@ -89,6 +158,14 @@ impl World {
 
     pub fn tick(&mut self, stick: Stick) {
         self.was = self.at;
+        self.ticks += 1;
+        // Held, stunned or sliding, the controls do nothing.
+        let helpless = self.held > 0 || self.stunned > 0 || self.sliding > 0;
+        let stick = if helpless { Stick::default() } else { stick };
+        let sliding = self.sliding > 0;
+        for timer in [&mut self.held, &mut self.stunned, &mut self.sliding, &mut self.crawling, &mut self.mercy] {
+            *timer = timer.saturating_sub(1);
+        }
         if stick.fire && !self.fire_was {
             self.jump_wanted = BUFFER;
         }
@@ -96,16 +173,21 @@ impl World {
 
         if self.jump_wanted > 0 && (self.grounded || self.airborne_for < GRACE) {
             self.rise = JUMP;
+            self.jumping = true;
             self.jump_wanted = 0;
             self.grounded = false;
             self.airborne_for = GRACE;
         }
         self.jump_wanted = self.jump_wanted.saturating_sub(1);
-        if !stick.fire && self.rise > CUT {
+        if self.jumping && !stick.fire && self.rise > CUT {
             self.rise = CUT;
         }
 
-        let drive = (i64::from(stick.right) - i64::from(stick.left)) * DRIVE;
+        let speed = if self.crawling > 0 { DRIVE / 2 } else { DRIVE };
+        let mut drive = (i64::from(stick.right) - i64::from(stick.left)) * speed;
+        if sliding {
+            drive = -self.slide;
+        }
         self.drive(drive);
         self.fall();
 
@@ -119,6 +201,133 @@ impl World {
             self.airborne_for = 0;
         } else {
             self.airborne_for = self.airborne_for.saturating_add(1);
+        }
+        if self.road.is_some() {
+            self.hazards();
+        }
+    }
+
+    /// How far the parade has gone along the road, in whole pixels.
+    pub fn travelled(&self) -> i64 {
+        self.ticks as i64 * PARADE / SUB
+    }
+
+    /// Whether the tractor overlaps a box: left edge, width, and the heights
+    /// it fills, in whole pixels in the parade.
+    fn touches(&self, left: i64, w: i64, low: i64, high: i64) -> bool {
+        let (x, y) = (self.at.x.div_euclid(SUB), self.at.y.div_euclid(SUB));
+        x < left + w && x + TINY_W > left && y < high && y + TINY_H > low
+    }
+
+    /// Whether the tractor is in a belch of smoke.
+    pub fn in_smoke(&self) -> bool {
+        self.parade.entries.iter().any(|e| {
+            let Some((px, py)) = KINDS[e.kind].exhaust else { return false };
+            hazards::belch(e.x, self.ticks).is_some()
+                && self.touches(
+                    e.x + i64::from(px) - hazards::SMOKE_BACK,
+                    hazards::SMOKE_BACK,
+                    i64::from(py),
+                    i64::from(py) + hazards::SMOKE_HIGH,
+                )
+        })
+    }
+
+    fn hazards(&mut self) {
+        self.snow();
+        if self.in_smoke() {
+            self.drive(-SMOKE_PUSH);
+        }
+        if self.mercy > 0 {
+            return;
+        }
+        let Some(seed) = self.road else { return };
+        let travelled = self.travelled();
+        let x = self.at.x.div_euclid(SUB) + travelled;
+        let met = hazards::road(seed, x, x + TINY_W, self.ticks)
+            .find(|(s, left)| self.touches(left - travelled, s.w, s.low, s.high))
+            .map(|(s, _)| (s.what, s.effect));
+        if let Some((what, effect)) = met {
+            // Only the road itself jolts: bumps are nothing to a roof rider.
+            if !matches!(what, Road::Pothole | Road::Bump) || self.grounded {
+                self.suffer(effect);
+                return;
+            }
+        }
+        let ticks = self.ticks;
+        let raked = self.rakes.iter().any(|r| {
+            let low = r.low(ticks);
+            self.touches(r.x - hazards::RAKE_R, hazards::RAKE_R * 2, low, low + hazards::RAKE_R * 2)
+        });
+        if raked {
+            self.suffer(Effect::Knock);
+            return;
+        }
+        if self.rise <= 0 && self.on_inflatable() {
+            // Always up; every third time, back as well.
+            self.bounces += 1;
+            self.rise = BOING;
+            self.jumping = false;
+            self.grounded = false;
+            if self.bounces.is_multiple_of(3) {
+                self.suffer(Effect::Shove);
+            }
+        }
+    }
+
+    fn on_inflatable(&self) -> bool {
+        self.parade.entries.iter().any(|e| {
+            KINDS[e.kind].props.iter().any(|&(prop, px, low)| {
+                hazards::inflatable(prop).is_some_and(|(dx, w, h)| {
+                    self.touches(e.x + i64::from(px) + dx, w, i64::from(low), i64::from(low) + h)
+                })
+            })
+        })
+    }
+
+    fn snow(&mut self) {
+        if let Some(mut ball) = self.snowball {
+            ball.age += 1;
+            let (x, y) = ball.at();
+            if self.mercy == 0 && self.touches(x - 2, 5, y - 2, y + 3) {
+                self.stunned = STUNNED;
+                self.mercy = STUNNED + MERCY;
+                self.snowball = None;
+            } else {
+                self.snowball = (ball.age < hazards::FLIGHT + 20 && y > -4).then_some(ball);
+            }
+        }
+        self.next_throw = self.next_throw.saturating_sub(1);
+        if self.next_throw == 0 {
+            self.next_throw = THROW.0 + self.rng.below(THROW.1);
+            self.snowball = Some(Snowball {
+                x: self.at.x.div_euclid(SUB) + TINY_W / 2,
+                y: self.at.y.div_euclid(SUB) + TINY_H / 2,
+                age: 0,
+            });
+        }
+    }
+
+    fn suffer(&mut self, effect: Effect) {
+        match effect {
+            Effect::Jolt => {
+                self.crawling = CRAWL;
+                self.rise = HOP;
+                self.grounded = false;
+                self.mercy = CRAWL;
+            }
+            Effect::Hold => {
+                self.held = HELD;
+                self.mercy = HELD + MERCY;
+            }
+            Effect::Shove | Effect::Knock => {
+                let (ticks, speed) = if effect == Effect::Knock { KNOCK } else { SHOVE };
+                self.sliding = ticks;
+                self.slide = speed;
+                self.mercy = ticks + MERCY;
+                // Knocked off whatever you were doing.
+                self.rise = self.rise.min(if effect == Effect::Knock { 0 } else { BOING });
+            }
         }
     }
 
@@ -193,6 +402,7 @@ impl World {
 mod tests {
     use super::*;
     use crate::rng::Rng;
+    use crate::hazards::CLEARANCE;
     use crate::vehicles::Entry;
 
     const IDLE: Stick = Stick { up: false, down: false, left: false, right: false, fire: false };
@@ -303,6 +513,105 @@ mod tests {
             w.tick(RIGHT);
         }
         assert_eq!(w.at.y, 0);
+    }
+
+    /// A hazardous run with no vehicles in the way, `ticks` on, with the
+    /// tractor just where the first road hazard of kind `what` is.
+    fn meeting(what: Road, y: i64) -> World {
+        let mut w = World::with_hazards(Parade { entries: Vec::new(), length: 20_000 }, 5);
+        let (_, left) = hazards::road(5, 0, 20_000, 1).find(|(s, _)| s.what == what).unwrap();
+        put(&mut w, left, y);
+        w.grounded = y == 0;
+        w.tick(IDLE);
+        w
+    }
+
+    #[test]
+    fn each_road_hazard_has_its_effect() {
+        assert!(meeting(Road::Marshal, 0).held > 0);
+        assert!(meeting(Road::Sheep, 0).sliding > 0);
+        assert!(meeting(Road::Dog, 0).sliding > 0);
+        assert!(meeting(Road::Bridge, CLEARANCE).sliding > 0);
+        assert!(meeting(Road::Branch, CLEARANCE).sliding > 0);
+        // The road is clear underneath a bridge.
+        assert_eq!(meeting(Road::Bridge, 0).mercy, 0);
+    }
+
+    #[test]
+    fn a_pothole_slows_you_only_on_the_road() {
+        assert!(meeting(Road::Pothole, 0).crawling > 0);
+        assert_eq!(meeting(Road::Pothole, 5).crawling, 0);
+    }
+
+    #[test]
+    fn a_knock_slides_you_back_whatever_you_press() {
+        let mut w = single(0);
+        put(&mut w, 200, 0);
+        w.suffer(Effect::Knock);
+        for _ in 0..KNOCK.0 {
+            w.tick(RIGHT);
+        }
+        assert_eq!(w.at.x / SUB, 200 - 80);
+        w.tick(RIGHT);
+        assert_eq!(w.at.x / SUB, 200 - 79);
+    }
+
+    #[test]
+    fn a_rake_catches_you_only_when_it_is_down() {
+        let run = |low: bool| {
+            let mut w = World::with_hazards(Parade { entries: Vec::new(), length: 500 }, 5);
+            w.rakes = vec![Rake { x: 100 }];
+            w.ticks = (0..400).find(|&t| (w.rakes[0].low(t + 1) == 0) == low && w.rakes[0].low(t + 1) % 30 == 0).unwrap();
+            put(&mut w, 90, 0);
+            w.tick(IDLE);
+            w.sliding > 0
+        };
+        assert!(run(true));
+        assert!(!run(false));
+    }
+
+    #[test]
+    fn an_inflatable_bounces_you() {
+        // The bale trailer's snowman stands 45 up, 24 along.
+        let mut w = World { road: Some(5), ..single(3) };
+        put(&mut w, 15, 64);
+        let mut top = 0;
+        for _ in 0..60 {
+            w.tick(IDLE);
+            top = top.max(w.at.y / SUB);
+        }
+        assert!(top > 80, "{top}");
+    }
+
+    #[test]
+    fn a_snowball_stuns_if_you_stay_put_and_misses_if_you_move() {
+        let run = |stick: Stick| {
+            let mut w = World::with_hazards(Parade { entries: Vec::new(), length: 20_000 }, 5);
+            put(&mut w, 40, 0);
+            w.mercy = 0;
+            w.snowball = Some(Snowball { x: 49, y: 6, age: 0 });
+            (0..100).any(|_| {
+                w.tick(stick);
+                w.stunned > 0
+            })
+        };
+        assert!(run(IDLE));
+        assert!(!run(Stick { left: true, ..IDLE }));
+    }
+
+    #[test]
+    fn random_play_with_hazards_stays_out_of_vehicles() {
+        let mut w = World::with_hazards(Parade::new(3, 30), 4);
+        let mut rng = Rng::new(11);
+        let mut stick = IDLE;
+        for t in 0..40_000 {
+            if t % 12 == 0 {
+                let right = rng.below(4) > 0;
+                stick = Stick { right, left: !right, fire: rng.below(2) == 0, ..IDLE };
+            }
+            w.tick(stick);
+            assert!(!w.hits(w.at.x.div_euclid(SUB), w.at.y, false), "tick {t}: {:?}", w.at);
+        }
     }
 
     #[test]
