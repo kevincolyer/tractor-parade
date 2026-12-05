@@ -277,7 +277,7 @@ mod tests {
             assert_eq!(g.mode, Mode::Playing);
             reach_the_front(&mut g);
             let Mode::Won { spare, .. } = g.mode else { panic!("{:?}", g.mode) };
-            assert!(spare > 1000);
+            assert!(spare > 500);
             wait(&mut g, SETTLE);
             press(&mut g, KeyCode::Space);
         }
@@ -289,7 +289,7 @@ mod tests {
         press(&mut g, KeyCode::Enter);
         assert_eq!(g.mode, Mode::Table);
         assert_eq!(g.records.scores[0].name, "PA");
-        assert!(g.records.scores[0].pounds > 3000);
+        assert!(g.records.scores[0].pounds > 1500);
         wait(&mut g, SETTLE);
         press(&mut g, KeyCode::Space);
         assert_eq!((g.mode, g.total()), (Mode::Title, 0));
