@@ -55,25 +55,25 @@ pub const ROAD: [Spec; 6] = [
     spec(Road::Lamp, 20, CLEARANCE, SKY, Effect::Knock),
 ];
 
-/// One hazard in each stretch of road this long, after a clear start.
-const STRETCH: i64 = 170;
+/// The first year's stretch of road, each holding one hazard.
+pub const STRETCH: i64 = 170;
 const CLEAR_UNTIL: i64 = 260;
 /// How far the dog runs either side of its place.
 const DOG_RUN: i64 = 24;
 
 /// The hazard in stretch `n`: which, and its left edge on the road.
-fn stretch(seed: u64, n: i64) -> (usize, i64) {
+fn place(seed: u64, long: i64, n: i64) -> (usize, i64) {
     let mut rng = Rng::new(seed ^ (n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
     rng.next();
     let which = rng.below(ROAD.len() as u32) as usize;
-    (which, n * STRETCH + i64::from(rng.below(90)))
+    (which, n * long + i64::from(rng.below((long - 80) as u32)))
 }
 
 /// Road hazards with any part between road positions `from` and `to`.
-pub fn road(seed: u64, from: i64, to: i64, ticks: u64) -> impl Iterator<Item = (&'static Spec, i64, i64)> {
-    let first = (from.div_euclid(STRETCH) - 1).max(0);
-    (first..=to.div_euclid(STRETCH) + 1).filter_map(move |n| {
-        let (which, mut x) = stretch(seed, n);
+pub fn road(seed: u64, long: i64, from: i64, to: i64, ticks: u64) -> impl Iterator<Item = (&'static Spec, i64, i64)> {
+    let first = (from.div_euclid(long) - 1).max(0);
+    (first..=to.div_euclid(long) + 1).filter_map(move |n| {
+        let (which, mut x) = place(seed, long, n);
         let spec = &ROAD[which];
         if x < CLEAR_UNTIL {
             return None;
@@ -139,8 +139,8 @@ mod tests {
 
     #[test]
     fn the_start_is_clear_and_every_road_hazard_turns_up() {
-        assert!(road(1, -400, CLEAR_UNTIL, 0).next().is_none());
-        let all: Vec<_> = road(1, 0, 12_000, 0).map(|(s, ..)| s.what).collect();
+        assert!(road(1, STRETCH, -400, CLEAR_UNTIL, 0).next().is_none());
+        let all: Vec<_> = road(1, STRETCH, 0, 12_000, 0).map(|(s, ..)| s.what).collect();
         for s in &ROAD {
             assert!(all.contains(&s.what), "{:?}", s.what);
         }
@@ -148,8 +148,8 @@ mod tests {
 
     #[test]
     fn road_hazards_never_overlap() {
-        for ticks in [0, 48, 96, 144] {
-            let all: Vec<_> = road(7, 0, 12_000, ticks).collect();
+        for (long, ticks) in [(170, 0), (170, 96), (135, 48), (135, 144)] {
+            let all: Vec<_> = road(7, long, 0, 12_000, ticks).collect();
             for pair in all.windows(2) {
                 assert!(pair[0].1 + pair[0].0.w < pair[1].1, "{ticks}");
             }

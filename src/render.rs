@@ -4,13 +4,14 @@ use crate::crowd;
 use crate::font::Font;
 use crate::hazards;
 use crate::items::{self, HOLD, What};
-use crate::game::Game;
+use crate::game::{Game, Mode};
 use crate::hazard_art;
 use crate::item_art;
 use crate::palette::{self, AMBER, SKY, WHITE};
 use crate::scenery;
+use crate::screens;
 use crate::tractors;
-use crate::world::World;
+use crate::world::PARADE;
 use crate::vehicles::KINDS;
 use crate::video::{DASH, Frame, HEIGHT, SUB, WIDTH, rgb};
 
@@ -54,7 +55,8 @@ impl Renderer {
         scenery::draw(frame, along.div_euclid(SUB), game.ticks);
         self.parade(frame, game, alpha, camera, exact);
         self.crowd(frame, exact, game.ticks);
-        self.scanner(frame, &game.world);
+        screens::draw(frame, &self.font, game);
+        self.scanner(frame, game);
         if game.paused {
             frame.text(&self.font, W / 2 - 24, H / 2, "PAUSED", WHITE);
         }
@@ -122,7 +124,7 @@ impl Renderer {
         }
         // Flash while nothing more can happen to you.
         if world.mercy == 0 || ticks % 8 < 5 {
-            tractors::player(f, (x - from) as i32, ground - y as i32, world, rolled, ticks);
+            tractors::player(f, (x - from) as i32, ground - y as i32, world, rolled, world.ticks);
         }
         if world.stunned > 0 {
             hazard_art::dazed(f, (x - from) as i32, ground - y as i32, ticks);
@@ -143,7 +145,9 @@ impl Renderer {
             hazard_art::smoke(f, e, (e.x - from) as i32, ground, world.ticks);
         }
         // Road coins have a layer of their own, keeping pace with the line.
-        if let Some(seed) = world.road {
+        // Nothing on the road is drawn over the cards between years.
+        let road = world.road.filter(|_| game.mode == Mode::Playing);
+        if let Some(seed) = road {
             let line = exact * 4 / 5;
             let along = line.div_euclid(SUB);
             f.on_near(0, line.rem_euclid(SUB), |f| {
@@ -156,10 +160,16 @@ impl Renderer {
             });
         }
         // Things on the road share a layer, slid by screen pixels.
-        if let Some(seed) = world.road {
+        if let Some(seed) = road {
             let along = exact.div_euclid(SUB);
+            // The farm entrance comes to meet the front of the parade.
+            let farm = world.parade.length + world.travelled() + game.left() as i64 * PARADE / SUB;
+            let font = &self.font;
             f.on_near(1, exact.rem_euclid(SUB), |f| {
-                for (spec, left, n) in hazards::road(seed, along - 8, along + i64::from(W) + 8, world.ticks) {
+                if (-70..i64::from(W) + 8).contains(&(farm - along)) {
+                    screens::farm(f, font, (farm - along) as i32, ground, ticks);
+                }
+                for (spec, left, n) in hazards::road(seed, world.stretch, along - 8, along + i64::from(W) + 8, world.ticks) {
                     // What the horn has seen off is gone.
                     if !world.cleared.contains(&n) {
                         hazard_art::road(f, spec, (left - along) as i32, ground, world.ticks);
@@ -215,7 +225,8 @@ impl Renderer {
         }
     }
 
-    fn scanner(&self, f: &mut Frame, world: &World) {
+    fn scanner(&self, f: &mut Frame, game: &Game) {
+        let world = &game.world;
         let progress = world.progress();
         f.rect(0, 0, W, PARADE_TOP, rgb(0, 0, 0));
         f.rect(0, PARADE_TOP - 1, W, 1, rgb(80, 90, 160));
@@ -223,15 +234,30 @@ impl Renderer {
         f.text(&self.font, W - 36, 3, "FARM", AMBER);
         let (left, right) = (8, W - 8);
         f.rect(left, 19, right - left, 1, rgb(70, 70, 90));
-        let along = left + (progress * (right - left - 3) as f32) as i32;
+        // The parade creeps towards the farm, and you move along it.
+        const LONG: i32 = 120;
+        let elapsed = 1.0 - game.left() as f32 / game.this_year().limit as f32;
+        let gone = if game.mode == Mode::Title { 0.0 } else { elapsed };
+        let rear = left + (gone * (right - left - LONG) as f32) as i32;
+        f.rect(rear, 18, LONG, 3, rgb(210, 80, 70));
+        for n in (0..LONG).step_by(10) {
+            f.rect(rear + n, 18, 2, 3, rgb(120, 40, 50));
+        }
+        let along = rear + (progress * (LONG - 3) as f32) as i32;
+        // Seconds left, which flash in the last half minute.
+        let seconds = game.left().div_ceil(60);
+        if game.mode != Mode::Title && (seconds > 30 || game.ticks % 30 < 20) {
+            let ramp = if seconds > 30 { WHITE } else { AMBER };
+            f.text(&self.font, 296, 3, &format!("{}:{:02}", seconds / 60, seconds % 60), ramp);
+        }
         f.rect(along, 15, 3, 9, AMBER.top);
         // Money raised in the middle; coins in hand and what you wear beside it.
-        let money = format!("£{}", world.pounds);
+        let money = format!("£{}", game.total());
         f.text(&self.font, W / 2 - money.chars().count() as i32 * 4, 3, &money, AMBER);
         item_art::item(f, What::Coin, 58, 7, 0, 0);
         f.text(&self.font, 66, 3, &world.coins.to_string(), WHITE);
         for (i, &part) in world.worn.iter().enumerate() {
-            let x = 236 + i as i32 * 14;
+            let x = 232 + i as i32 * 14;
             item_art::item(f, part, x, 7, 0, 0);
             if part == What::Horn {
                 for n in 0..world.blasts as i32 {

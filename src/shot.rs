@@ -5,6 +5,7 @@ use winit::keyboard::KeyCode;
 
 use crate::game::Game;
 use crate::input::Input;
+use crate::records::Records;
 use crate::render::Renderer;
 use crate::video::{Frame, HEIGHT, WIDTH};
 
@@ -39,8 +40,8 @@ fn parse_hold(arg: &str) -> Result<Hold, String> {
     Ok(Hold { key, from, to })
 }
 
-fn simulate(ticks: u64, script: &[Hold]) -> Frame {
-    let mut game = Game::new();
+fn simulate(ticks: u64, script: &[Hold], title: bool) -> Frame {
+    let mut game = if title { Game::title(Records::in_memory()) } else { Game::new() };
     let mut input = Input::keyboard_only();
     for t in 0..ticks {
         for h in script {
@@ -66,8 +67,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
         return Err("usage: --shot TICKS FILE.ppm [KEY@TICK[-TICK] ...]".into());
     };
     let ticks = ticks.parse().map_err(|_| format!("bad tick count `{ticks}`"))?;
-    let script = inputs.iter().map(|a| parse_hold(a)).collect::<Result<Vec<_>, _>>()?;
-    let frame = simulate(ticks, &script);
+    // The word `title` starts at the title screen rather than in play.
+    let title = inputs.first().is_some_and(|a| a == "title");
+    let script = inputs[usize::from(title)..].iter().map(|a| parse_hold(a)).collect::<Result<Vec<_>, _>>()?;
+    let frame = simulate(ticks, &script, title);
     let mut out = format!("P6 {WIDTH} {HEIGHT} 255\n").into_bytes();
     let mut pix = vec![0; WIDTH * HEIGHT];
     frame.scale_into(&mut pix, WIDTH, HEIGHT);
@@ -93,7 +96,7 @@ mod tests {
     #[test]
     fn scripted_input_changes_the_picture_reproducibly() {
         let right = [Hold { key: KeyCode::ArrowRight, from: 0, to: 40 }];
-        assert!(simulate(60, &right).pix == simulate(60, &right).pix);
-        assert!(simulate(60, &right).pix != simulate(60, &[]).pix);
+        assert!(simulate(60, &right, false).pix == simulate(60, &right, false).pix);
+        assert!(simulate(60, &right, false).pix != simulate(60, &[], false).pix);
     }
 }

@@ -3,7 +3,7 @@
 
 use crate::items::What;
 use crate::palette::{self, PAINT, Ramp};
-use crate::vehicles::{Entry, GREEN, HITCH, KINDS, Kind, Material, Prop, Wheel};
+use crate::vehicles::{COMBINE, Entry, GREEN, HITCH, KINDS, Kind, Material, Prop, Wheel};
 use crate::video::{Frame, Rgb, WIDTH, rgb};
 use crate::world::World;
 
@@ -309,6 +309,31 @@ pub fn vehicle(f: &mut Frame, e: &Entry, left: i32, ground: i32, ticks: u64, loo
         for n in 0..p.w / 5 + 1 {
             let x = left + p.x + (n * 5).min(p.w - 1);
             bulb(f, x, ground - p.high + shake - 1, n + seed, ticks);
+        }
+    }
+    if e.kind == COMBINE {
+        // Lights everywhere, in swags down its sides, and the reel turning
+        // over the header.
+        for p in kind.parts.iter().filter(|p| p.material != Material::Glass) {
+            for n in 0..p.w / 4 {
+                bulb(f, left + p.x + n * 4 + 1, ground - p.low + shake, n + 2, ticks);
+                bulb(f, left + p.x + n * 4 + 1, ground - p.high + shake, n, ticks);
+            }
+        }
+        for n in 0..25 {
+            let swag = [0, 3, 5, 3][n as usize % 4];
+            bulb(f, left + 8 + n * 3, ground - 40 + swag + shake, n, ticks);
+        }
+        // A big star on the cab roof.
+        let (x, y) = (left + 82, ground - 79 + shake);
+        let gold = rgb(255, 230, 90);
+        f.rect(x - 4, y, 9, 1, gold);
+        f.rect(x, y - 4, 1, 9, gold);
+        f.rect(x - 2, y - 2, 5, 5, if ticks % 30 < 15 { gold } else { rgb(255, 255, 210) });
+        for arm in 0..5 {
+            let a = ticks as f32 * 0.07 + arm as f32 * std::f32::consts::TAU / 5.0;
+            let (x, y) = (left + 108 + (a.cos() * 10.0) as i32, ground - 26 + (a.sin() * 8.0) as i32);
+            bulb(f, x, y, arm, ticks);
         }
     }
     if let Some((x, y)) = kind.beacon {

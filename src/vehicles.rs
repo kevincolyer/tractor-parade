@@ -153,7 +153,31 @@ const LOADER: Kind = Kind {
     towed: false,
 };
 
-pub const KINDS: [&Kind; 5] = [&CLASSIC, &GIANT, &SANTA_TRAILER, &BALE_TRAILER, &LOADER];
+/// The combine, covered in lights, which leads every parade. Its header rides
+/// high enough for the tiny tractor to pass beneath.
+const COMBINE_KIND: Kind = Kind {
+    length: 120,
+    parts: &[
+        part(6, 22, 82, 48, Paint),
+        part(30, 48, 46, 58, Metal),
+        part(10, 48, 20, 52, Metal),
+        part(76, 48, 24, 70, Paint),
+        part(79, 51, 18, 67, Glass),
+        part(74, 70, 30, 74, Roof),
+        part(88, 22, 10, 34, Metal),
+        part(96, 14, 24, 24, Metal),
+    ],
+    wheels: &[wheel(22, 11), wheel(72, 18)],
+    props: &[(Prop::Tree, 20, 52), (Prop::Santa, 52, 58)],
+    exhaust: None,
+    beacon: Some((89, 75)),
+    towed: false,
+};
+
+pub const KINDS: [&Kind; 6] = [&CLASSIC, &GIANT, &SANTA_TRAILER, &BALE_TRAILER, &LOADER, &COMBINE_KIND];
+/// The kinds that make up the body of a parade, and the one that leads it.
+const ORDINARY: usize = 5;
+pub const COMBINE: usize = 5;
 
 /// The kinds that can pull a trailer: the classic and the big tractor.
 const TRACTORS: [usize; 2] = [0, 1];
@@ -188,13 +212,31 @@ pub struct Parade {
 
 impl Parade {
     /// A parade of `count` outfits: lone machines, and tractors with trailers.
+    #[cfg(test)]
     pub fn new(seed: u64, count: usize) -> Self {
+        Self::build(seed, |outfits, _| outfits >= count)
+    }
+
+    /// A whole year's parade of `count` vehicles, led by the combine. A trailer
+    /// and its tractor may make it one more.
+    pub fn of_vehicles(seed: u64, count: usize) -> Self {
+        let mut parade = Self::build(seed, |_, vehicles| vehicles >= count - 1);
+        let x = parade.length;
+        parade.entries.push(Entry { x, kind: COMBINE, paint: GREEN });
+        parade.length = x + i64::from(KINDS[COMBINE].length);
+        parade
+    }
+
+    fn build(seed: u64, enough: impl Fn(usize, usize) -> bool) -> Self {
         let mut rng = Rng::new(seed);
         let mut x = 0;
         let mut entries: Vec<Entry> = Vec::new();
-        for i in 0..count {
+        for i in 0.. {
+            if enough(i, entries.len()) {
+                break;
+            }
             // Every kind turns up early; after that, any may follow.
-            let kind = if i < KINDS.len() { i } else { rng.below(KINDS.len() as u32) as usize };
+            let kind = if i < ORDINARY { i } else { rng.below(ORDINARY as u32) as usize };
             // The first tractor you meet is a green one.
             let colour = if i == 0 { GREEN } else { paint(&mut rng) };
             entries.push(Entry { x, kind, paint: colour });

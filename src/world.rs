@@ -107,6 +107,8 @@ pub struct World {
     pub ticks: u64,
     /// The road's layout of hazards; none for a clear run.
     pub road: Option<u64>,
+    /// Road hazards come one in each stretch this long.
+    pub stretch: i64,
     pub snowball: Option<Snowball>,
     next_throw: u32,
     rng: Rng,
@@ -161,6 +163,7 @@ impl World {
             fire_was: false,
             ticks: 0,
             road: None,
+            stretch: hazards::STRETCH,
             snowball: None,
             next_throw: THROW.0,
             rng: Rng::new(1),
@@ -314,7 +317,7 @@ impl World {
         self.blasting = BLAST_TICKS;
         self.snowball = None;
         let x = self.at.x.div_euclid(SUB) + self.travelled();
-        let ahead: Vec<i64> = hazards::road(seed, x, x + BLAST_REACH, self.ticks)
+        let ahead: Vec<i64> = hazards::road(seed, self.stretch, x, x + BLAST_REACH, self.ticks)
             // A lamp post will not budge.
             .filter(|(s, ..)| s.what != Road::Lamp)
             .map(|(.., n)| n)
@@ -502,7 +505,7 @@ impl World {
         let Some(seed) = self.road else { return };
         let travelled = self.travelled();
         let x = self.at.x.div_euclid(SUB) + travelled;
-        let met = hazards::road(seed, x, x + self.body().0, self.ticks)
+        let met = hazards::road(seed, self.stretch, x, x + self.body().0, self.ticks)
             .filter(|(s, _, n)| s.effect != Effect::Block && !self.cleared.contains(n))
             .find(|(s, left, _)| self.touches(left - travelled, s.w, s.low, s.high))
             .map(|(s, ..)| (s.what, s.effect));
@@ -535,7 +538,7 @@ impl World {
         let travelled = self.travelled();
         let x = self.at.x.div_euclid(SUB) + travelled;
         let width = self.body().0;
-        let wall = hazards::road(seed, x, x + width, self.ticks)
+        let wall = hazards::road(seed, self.stretch, x, x + width, self.ticks)
             .find(|(s, _, n)| s.effect == Effect::Block && !self.cleared.contains(n))
             .map(|(_, left, _)| left - travelled);
         if let Some(left) = wall {
@@ -798,7 +801,7 @@ mod tests {
     /// tractor just where the first road hazard of kind `what` is.
     fn meeting(what: Road, y: i64) -> World {
         let mut w = World::with_hazards(Parade { entries: Vec::new(), length: 20_000 }, 5);
-        let (_, left, _) = hazards::road(5, 0, 20_000, 1).find(|(s, ..)| s.what == what).unwrap();
+        let (_, left, _) = hazards::road(5, hazards::STRETCH, 0, 20_000, 1).find(|(s, ..)| s.what == what).unwrap();
         put(&mut w, left, y);
         w.grounded = y == 0;
         w.tick(IDLE);
@@ -869,7 +872,7 @@ mod tests {
     #[test]
     fn every_size_can_get_from_the_back_to_the_front() {
         for size in 0..SIZES.len() {
-            let mut w = World::new(Parade::new(1987, 100));
+            let mut w = World::new(Parade::of_vehicles(1987, 100));
             w.growth = SIZES[size].coins;
             w.size = size;
             let mut rng = Rng::new(5);
@@ -902,7 +905,7 @@ mod tests {
     #[test]
     fn the_horn_clears_the_road_ahead() {
         let mut w = World::with_hazards(Parade { entries: Vec::new(), length: 20_000 }, 5);
-        let (_, left, n) = hazards::road(5, 0, 20_000, 0).find(|(s, ..)| s.what == Road::Marshal).unwrap();
+        let (_, left, n) = hazards::road(5, hazards::STRETCH, 0, 20_000, 0).find(|(s, ..)| s.what == Road::Marshal).unwrap();
         put(&mut w, left - 100, 0);
         w.take(What::Horn);
         w.tick(DOWN);
@@ -982,7 +985,7 @@ mod tests {
         // Straight back to it.
         let travelled = w.travelled();
         let seed = w.road.unwrap();
-        let (_, left, _) = hazards::road(seed, 0, 20_000, w.ticks).find(|(s, ..)| s.what == Road::Sheep).unwrap();
+        let (_, left, _) = hazards::road(seed, w.stretch, 0, 20_000, w.ticks).find(|(s, ..)| s.what == Road::Sheep).unwrap();
         put(&mut w, left - travelled, 0);
         w.tick(IDLE);
         assert!(w.sliding > 0, "{hit:?}");
@@ -1011,7 +1014,7 @@ mod tests {
     fn a_marshal_cannot_be_jumped_but_can_be_passed_from_a_vehicle() {
         let run = |from_road: bool| {
             let mut w = World::with_hazards(Parade { entries: Vec::new(), length: 20_000 }, 5);
-            let (_, left, _) = hazards::road(5, 0, 20_000, 0).find(|(s, ..)| s.what == Road::Marshal).unwrap();
+            let (_, left, _) = hazards::road(5, hazards::STRETCH, 0, 20_000, 0).find(|(s, ..)| s.what == Road::Marshal).unwrap();
             put(&mut w, left - 30, 0);
             w.from_road = from_road;
             if !from_road {

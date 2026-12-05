@@ -241,20 +241,24 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
   looks ahead, and follows you only when you are close behind or going over the cab.
 
 - Road coins now pass behind tyres (a mask in `video.rs`).
+- Stage 6: title, year cards, countdown, scanner with the parade creeping to the farm, the lit
+  combine at the front, the farm gate in the last moments, results with bonuses (£50 a part
+  worn, £5 a second spare), name entry and a saved top ten. Years 2026–2028: 80, 90 and 100
+  vehicles; 4:00, 4:20 and 4:35; road hazards closer each year (`levels.rs`, a table rather
+  than text files). `Esc` goes to the title, then quits. Not yet play-tested.
 
 ---
 
 ## 7. Where to pick up
 
-Stages 0–4 are play-tested; stage 5 awaits the user's play-test. **Next: stage 6, game
-flow** (wait for the user's go-ahead).
+Stages 0–5 are play-tested; stage 6 awaits the user's play-test (above all the time
+limits). **Next: stage 7, attract mode** (wait for the user's go-ahead).
 
-- Lights-worn and time-to-spare bonuses belong with the finish in stage 6.
 - Sizes are in `SIZES` in `items.rs` (prices scale by `items::prices`); laying out of coins and prizes is `items::lay`.
 - Tuning knobs: constants at the top of `world.rs`, and `ROAD`, `STRETCH` in `hazards.rs`.
-- Still to come: the lit combine at the front, the finish at the farm entrance and the clock
-  (stage 6), and sound (stage 8; `sound.rs`, `music.rs`, `particles.rs`, `glow.rs` and
-  `records.rs` are in `src/` but not wired in, hence the unused-dependency warnings).
+- Still to come: sound (stage 8; `sound.rs`, `music.rs`, `particles.rs` and `glow.rs` are in
+  `src/` but not wired in, hence the unused-dependency warnings). A solver that proves each
+  year winnable with hazards could drive the demo in stage 7.
 - The route order of the scenery is invented. The user may add more scenery later.
 - Not yet confirmed: gamepad.
 

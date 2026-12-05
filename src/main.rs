@@ -9,10 +9,13 @@ mod hazards;
 mod input;
 mod item_art;
 mod items;
+mod levels;
+mod records;
 mod palette;
 mod render;
 mod rng;
 mod scenery;
+mod screens;
 mod shot;
 mod tractors;
 mod vehicles;
@@ -220,7 +223,7 @@ fn main() -> ExitCode {
         Some("--shot") => shot::run(&args[1..]),
         Some(other) => Err(format!("unknown argument `{other}`")),
         None => EventLoop::new()
-            .and_then(|el| el.run_app(&mut App::new(Game::new())))
+            .and_then(|el| el.run_app(&mut App::new(Game::title(records::Records::load()))))
             .map_err(|e| e.to_string()),
     };
     match result {
