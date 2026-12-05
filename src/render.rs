@@ -3,14 +3,16 @@
 use crate::crowd;
 use crate::font::Font;
 use crate::hazards;
+use crate::items::What;
 use crate::game::{Game, HOLD};
 use crate::hazard_art;
+use crate::item_art;
 use crate::palette::{self, AMBER, SKY, WHITE};
 use crate::scenery;
 use crate::tractors;
+use crate::world::World;
 use crate::vehicles::KINDS;
 use crate::video::{DASH, Frame, HEIGHT, SUB, WIDTH, rgb};
-use crate::world::{TINY_H, TINY_W};
 
 const W: i32 = WIDTH as i32;
 const H: i32 = HEIGHT as i32;
@@ -52,7 +54,7 @@ impl Renderer {
         scenery::draw(frame, along.div_euclid(SUB), game.ticks);
         self.parade(frame, game, alpha, camera, exact);
         self.crowd(frame, exact, game.ticks);
-        self.scanner(frame, game.world.progress());
+        self.scanner(frame, &game.world);
         if game.paused {
             frame.text(&self.font, W / 2 - 24, H / 2, "PAUSED", WHITE);
         }
@@ -105,18 +107,25 @@ impl Renderer {
         let (x, y) = (at.x.div_euclid(SUB), at.y.div_euclid(SUB));
         let rolled = (exact + HOLD * SUB).div_euclid(SUB);
         let world = &game.world;
+        for item in world.items.iter().chain(&world.rain) {
+            let sx = item.x - from;
+            if (-8..i64::from(W) + 8).contains(&sx) {
+                item_art::item(f, item.what, sx as i32, ground - item.y as i32, ticks);
+            }
+        }
         // Flash while nothing more can happen to you.
         if world.mercy == 0 || ticks % 8 < 5 {
-            tractors::player(f, (x - from) as i32, ground - y as i32, rolled, ticks);
+            tractors::player(f, (x - from) as i32, ground - y as i32, world, rolled, ticks);
         }
         if world.stunned > 0 {
             hazard_art::dazed(f, (x - from) as i32, ground - y as i32, ticks);
         }
         // Underneath a vehicle, its near wheels pass in front of you.
         for e in &near {
+            let (width, height) = world.body();
             let over = KINDS[e.kind].parts.iter().any(|p| {
                 let left = e.x + i64::from(p.x);
-                x < left + i64::from(p.w) && x + TINY_W > left && y + TINY_H <= i64::from(p.low)
+                x < left + i64::from(p.w) && x + width > left && y + height <= i64::from(p.low)
             });
             if over {
                 tractors::wheels(f, e, (e.x - from) as i32, ground, ticks);
@@ -130,14 +139,22 @@ impl Renderer {
         if let Some(seed) = world.road {
             let along = exact.div_euclid(SUB);
             f.on_near(0, exact.rem_euclid(SUB), |f| {
-                for (spec, left) in hazards::road(seed, along - 8, along + i64::from(W) + 8, world.ticks) {
-                    hazard_art::road(f, spec, (left - along) as i32, ground, world.ticks);
+                for (spec, left, n) in hazards::road(seed, along - 8, along + i64::from(W) + 8, world.ticks) {
+                    // What the horn has seen off is gone.
+                    if !world.cleared.contains(&n) {
+                        hazard_art::road(f, spec, (left - along) as i32, ground, world.ticks);
+                    }
                 }
             });
         }
         if let Some(ball) = world.snowball {
             let (bx, by) = ball.at();
             hazard_art::snowball(f, (bx - from) as i32, ground - by as i32);
+        }
+        if world.blasting > 0 {
+            let (width, height) = world.body();
+            let (cx, cy) = ((x - from + width) as i32, ground - (y + height / 2) as i32);
+            item_art::blast(f, cx, cy, world.blasting);
         }
     }
 
@@ -170,7 +187,8 @@ impl Renderer {
         }
     }
 
-    fn scanner(&self, f: &mut Frame, progress: f32) {
+    fn scanner(&self, f: &mut Frame, world: &World) {
+        let progress = world.progress();
         f.rect(0, 0, W, PARADE_TOP, rgb(0, 0, 0));
         f.rect(0, PARADE_TOP - 1, W, 1, rgb(80, 90, 160));
         f.text(&self.font, 4, 3, "START", WHITE);
@@ -179,6 +197,27 @@ impl Renderer {
         f.rect(left, 19, right - left, 1, rgb(70, 70, 90));
         let along = left + (progress * (right - left - 3) as f32) as i32;
         f.rect(along, 15, 3, 9, AMBER.top);
+        // Money raised in the middle; coins in hand and what you wear beside it.
+        let money = format!("£{}", world.pounds);
+        f.text(&self.font, W / 2 - money.chars().count() as i32 * 4, 3, &money, AMBER);
+        item_art::item(f, What::Coin, 58, 7, 0);
+        f.text(&self.font, 66, 3, &world.coins.to_string(), WHITE);
+        for (i, &part) in world.worn.iter().enumerate() {
+            let x = 236 + i as i32 * 14;
+            item_art::item(f, part, x, 7, 0);
+            if part == What::Horn {
+                for n in 0..world.blasts as i32 {
+                    f.rect(x - 4 + n * 3, 13, 2, 2, WHITE.top);
+                }
+            }
+        }
+        // A bar runs down while a power-up lasts.
+        for (what, left, x) in [(What::SantaHat, world.boost, 104), (What::Star, world.lit, 138)] {
+            if left > 0 {
+                item_art::item(f, what, x, 7, 0);
+                f.rect(x + 7, 6, left as i32 / 24 + 1, 3, AMBER.top);
+            }
+        }
     }
 }
 

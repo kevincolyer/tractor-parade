@@ -6,13 +6,28 @@
 
 use crate::hazards::{self, Effect, Road, Snowball};
 use crate::input::Stick;
+use crate::items::{self, Item, SIZES, What};
 use crate::rng::Rng;
 use crate::vehicles::{KINDS, Material, Parade};
 use crate::video::SUB;
 
-/// The tiny tractor's size, in pixels. It fits under every vehicle.
-pub const TINY_W: i64 = 18;
-pub const TINY_H: i64 = 13;
+/// What a coin is worth to charity, and each vehicle overtaken.
+const COIN_POUNDS: u32 = 5;
+const PLACE_POUNDS: u32 = 2;
+/// What a prize is worth, on top of what it does.
+const PRIZE_POUNDS: u32 = 10;
+/// Coins spilt by a hit when there is no part to lose.
+const SPILT: u32 = 5;
+/// Blasts in a stolen air horn, how far ahead one clears, and its length.
+const BLASTS: u32 = 3;
+const BLAST_REACH: i64 = 260;
+const BLAST_TICKS: u32 = 30;
+/// How long the Santa boost and the full lights last, and the boost's speed.
+const BOOST: u32 = 360;
+const LIT: u32 = 480;
+const BOOSTED: i64 = SUB * 2;
+/// While fully lit, coins this much further off are drawn in.
+const PULL: i64 = 28;
 
 /// How fast the parade moves along its route, per tick: half a pixel.
 pub const PARADE: i64 = SUB / 2;
@@ -39,8 +54,8 @@ const THROW: (u32, u32) = (360, 360);
 
 /// Speed along the parade, each way.
 const DRIVE: i64 = SUB;
-/// Take-off speed and gravity: a jump of about 45 pixels lasting 54 ticks.
-const JUMP: i64 = SUB * 27 / 8;
+/// Gravity. Take-off speed goes with size: the tiny tractor jumps about 45
+/// pixels, lasting 54 ticks.
 const GRAVITY: i64 = SUB / 8;
 const FASTEST_FALL: i64 = SUB * 4;
 /// Letting go of jump early cuts the rise to this speed.
@@ -87,6 +102,26 @@ pub struct World {
     next_throw: u32,
     rng: Rng,
     bounces: u32,
+    /// Which of `SIZES` you are.
+    pub size: usize,
+    /// Coins in hand, which decide your size.
+    pub coins: u32,
+    /// Pounds raised.
+    pub pounds: u32,
+    pub items: Vec<Item>,
+    /// Coins raining down while fully lit.
+    pub rain: Vec<Item>,
+    /// Stolen parts you are wearing, the latest last.
+    pub worn: Vec<What>,
+    pub blasts: u32,
+    pub blasting: u32,
+    down_was: bool,
+    pub boost: u32,
+    pub lit: u32,
+    /// Road hazards the horn has seen off.
+    pub cleared: Vec<i64>,
+    /// The most vehicles ever behind you.
+    passed: usize,
     /// Ticks left unable to steer, and why.
     pub stunned: u32,
     pub sliding: u32,
@@ -115,6 +150,19 @@ impl World {
             next_throw: THROW.0,
             rng: Rng::new(1),
             bounces: 0,
+            size: 0,
+            coins: 0,
+            pounds: 0,
+            items: Vec::new(),
+            rain: Vec::new(),
+            worn: Vec::new(),
+            blasts: 0,
+            blasting: 0,
+            down_was: false,
+            boost: 0,
+            lit: 0,
+            cleared: Vec::new(),
+            passed: 0,
             stunned: 0,
             sliding: 0,
             slide: 0,
@@ -125,27 +173,37 @@ impl World {
 
     /// A run with all the hazards, laid out from `seed`.
     pub fn with_hazards(parade: Parade, seed: u64) -> Self {
-        Self { road: Some(seed), rng: Rng::new(seed), ..Self::new(parade) }
+        let items = items::lay(&parade, seed);
+        Self { road: Some(seed), items, rng: Rng::new(seed), ..Self::new(parade) }
+    }
+
+    /// Your width and height, in pixels.
+    pub fn body(&self) -> (i64, i64) {
+        (SIZES[self.size].w, SIZES[self.size].h)
     }
 
     /// Whether a tractor with its back at `x` and wheels at `y` (whole pixels)
     /// would be inside any vehicle. A cab roof counts only for a tractor
     /// coming down on to its top (`falling`).
     pub fn blocked(&self, x: i64, y: i64, falling: bool) -> bool {
+        self.blocked_at(self.body(), x, y, falling)
+    }
+
+    fn blocked_at(&self, (w, h): (i64, i64), x: i64, y: i64, falling: bool) -> bool {
         if y < 0 {
             return true;
         }
         let entries = &self.parade.entries;
         // Vehicles are in order, so only those near need looking at.
         let from = entries.partition_point(|e| e.x + i64::from(KINDS[e.kind].length) <= x);
-        entries[from..].iter().take_while(|e| e.x < x + TINY_W).any(|e| {
+        entries[from..].iter().take_while(|e| e.x < x + w).any(|e| {
             KINDS[e.kind].parts.iter().any(|p| {
                 let left = e.x + i64::from(p.x);
-                let across = x < left + i64::from(p.w) && x + TINY_W > left;
+                let across = x < left + i64::from(p.w) && x + w > left;
                 let up = if p.material == Material::Roof {
                     falling && y == i64::from(p.high) - 1
                 } else {
-                    y < i64::from(p.high) && y + TINY_H > i64::from(p.low)
+                    y < i64::from(p.high) && y + h > i64::from(p.low)
                 };
                 across && up
             })
@@ -163,7 +221,19 @@ impl World {
         let helpless = self.stunned > 0 || self.sliding > 0;
         let stick = if helpless { Stick::default() } else { stick };
         let sliding = self.sliding > 0;
-        for timer in [&mut self.stunned, &mut self.sliding, &mut self.crawling, &mut self.mercy] {
+        if stick.down && !self.down_was {
+            self.blast();
+        }
+        self.down_was = stick.down;
+        for timer in [
+            &mut self.stunned,
+            &mut self.sliding,
+            &mut self.crawling,
+            &mut self.mercy,
+            &mut self.blasting,
+            &mut self.boost,
+            &mut self.lit,
+        ] {
             *timer = timer.saturating_sub(1);
         }
         if stick.fire && !self.fire_was {
@@ -172,7 +242,7 @@ impl World {
         self.fire_was = stick.fire;
 
         if self.jump_wanted > 0 && (self.grounded || self.airborne_for < GRACE) {
-            self.rise = JUMP;
+            self.rise = SIZES[self.size].jump * SUB / 8;
             self.jumping = true;
             self.jump_wanted = 0;
             self.grounded = false;
@@ -183,7 +253,11 @@ impl World {
             self.rise = CUT;
         }
 
-        let speed = if self.crawling > 0 { DRIVE / 2 } else { DRIVE };
+        let speed = match () {
+            () if self.boost > 0 => BOOSTED,
+            () if self.crawling > 0 => DRIVE / 2,
+            () => DRIVE,
+        };
         let mut drive = (i64::from(stick.right) - i64::from(stick.left)) * speed;
         if sliding {
             drive = -self.slide;
@@ -206,6 +280,121 @@ impl World {
         if self.road.is_some() {
             self.hazards();
         }
+        self.collect();
+        self.overtake();
+        self.resize();
+    }
+
+    /// Sound the horn: the road ahead is cleared.
+    fn blast(&mut self) {
+        let Some(seed) = self.road else { return };
+        if self.blasts == 0 || !self.worn.contains(&What::Horn) {
+            return;
+        }
+        self.blasts -= 1;
+        self.blasting = BLAST_TICKS;
+        self.snowball = None;
+        let x = self.at.x.div_euclid(SUB) + self.travelled();
+        let ahead: Vec<i64> = hazards::road(seed, x, x + BLAST_REACH, self.ticks)
+            // A lamp post will not budge.
+            .filter(|(s, ..)| s.what != Road::Lamp)
+            .map(|(.., n)| n)
+            .collect();
+        self.cleared.extend(ahead);
+    }
+
+    fn collect(&mut self) {
+        let pull = if self.lit > 0 { PULL } else { 0 };
+        let (w, h) = self.body();
+        let (x, y) = (self.at.x.div_euclid(SUB), self.at.y.div_euclid(SUB));
+        let reach = |i: &Item| {
+            let r = items::R + if i.what == What::Coin { pull } else { 0 };
+            x < i.x + r && x + w > i.x - r && y < i.y + r && y + h > i.y - r
+        };
+        let mut got = Vec::new();
+        self.items.retain(|i| {
+            let taken = reach(i);
+            if taken {
+                got.push(i.what);
+            }
+            !taken
+        });
+        if self.lit > 0 && self.lit.is_multiple_of(10) {
+            let dx = i64::from(self.rng.below(160)) - 50;
+            self.rain.push(Item { what: What::Coin, x: x + dx, y: 130 });
+        }
+        // Raining coins fly to you.
+        let (cx, cy) = (x + w / 2, y + h / 2);
+        for coin in &mut self.rain {
+            coin.x += (cx - coin.x).clamp(-3, 3);
+            coin.y += (cy - coin.y).clamp(-3, 3);
+        }
+        self.rain.retain(|i| {
+            let taken = reach(i);
+            if taken {
+                got.push(i.what);
+            }
+            !taken
+        });
+        for what in got {
+            self.take(what);
+        }
+    }
+
+    fn take(&mut self, what: What) {
+        if what == What::Coin {
+            self.coins += 1;
+            self.pounds += COIN_POUNDS;
+            return;
+        }
+        self.pounds += PRIZE_POUNDS;
+        match what {
+            What::SantaHat => {
+                self.boost = BOOST;
+                self.sliding = 0;
+                self.stunned = 0;
+            }
+            What::Star => self.lit = LIT,
+            part => {
+                if part == What::Horn {
+                    self.blasts = BLASTS;
+                }
+                if !self.worn.contains(&part) {
+                    self.worn.push(part);
+                }
+            }
+        }
+    }
+
+    /// A mishap costs the latest part, or else some coins.
+    fn spill(&mut self) {
+        if self.worn.pop().is_none() {
+            self.coins = self.coins.saturating_sub(SPILT);
+        }
+    }
+
+    fn overtake(&mut self) {
+        let x = self.at.x.div_euclid(SUB);
+        let behind = self.parade.entries.partition_point(|e| e.x + i64::from(KINDS[e.kind].length) <= x);
+        if behind > self.passed {
+            self.pounds += (behind - self.passed) as u32 * PLACE_POUNDS;
+            self.passed = behind;
+        }
+    }
+
+    /// Shrink at once; grow as soon as there is room to.
+    fn resize(&mut self) {
+        let want = items::size_for(self.coins);
+        if want < self.size {
+            self.size = want;
+        } else if want > self.size {
+            let next = &SIZES[self.size + 1];
+            let (x, y) = (self.at.x.div_euclid(SUB), self.at.y.div_euclid(SUB));
+            let room = |y| !self.blocked_at((next.w, next.h), x, y, false);
+            if room(y) && (self.at.y % SUB == 0 || room(y + 1)) {
+                self.size += 1;
+            }
+        }
     }
 
     /// How far the parade has gone along the road, in whole pixels.
@@ -217,7 +406,8 @@ impl World {
     /// it fills, in whole pixels in the parade.
     fn touches(&self, left: i64, w: i64, low: i64, high: i64) -> bool {
         let (x, y) = (self.at.x.div_euclid(SUB), self.at.y.div_euclid(SUB));
-        x < left + w && x + TINY_W > left && y < high && y + TINY_H > low
+        let (bw, bh) = self.body();
+        x < left + w && x + bw > left && y < high && y + bh > low
     }
 
     /// Whether the tractor is in a belch of smoke.
@@ -236,6 +426,10 @@ impl World {
 
     fn hazards(&mut self) {
         self.snow();
+        // Nothing touches you while Santa's boost lasts.
+        if self.boost > 0 {
+            return;
+        }
         if self.in_smoke() {
             self.drive(-SMOKE_PUSH);
         }
@@ -246,10 +440,10 @@ impl World {
         let Some(seed) = self.road else { return };
         let travelled = self.travelled();
         let x = self.at.x.div_euclid(SUB) + travelled;
-        let met = hazards::road(seed, x, x + TINY_W, self.ticks)
-            .filter(|(s, _)| s.effect != Effect::Block)
-            .find(|(s, left)| self.touches(left - travelled, s.w, s.low, s.high))
-            .map(|(s, _)| (s.what, s.effect));
+        let met = hazards::road(seed, x, x + self.body().0, self.ticks)
+            .filter(|(s, _, n)| s.effect != Effect::Block && !self.cleared.contains(n))
+            .find(|(s, left, _)| self.touches(left - travelled, s.w, s.low, s.high))
+            .map(|(s, ..)| (s.what, s.effect));
         if let Some((what, effect)) = met {
             // Only the road itself jolts: bumps are nothing to a roof rider.
             if !matches!(what, Road::Pothole | Road::Bump) || self.grounded {
@@ -278,11 +472,12 @@ impl World {
         }
         let travelled = self.travelled();
         let x = self.at.x.div_euclid(SUB) + travelled;
-        let wall = hazards::road(seed, x, x + TINY_W, self.ticks)
-            .find(|(s, _)| s.effect == Effect::Block)
-            .map(|(_, left)| left - travelled);
+        let width = self.body().0;
+        let wall = hazards::road(seed, x, x + width, self.ticks)
+            .find(|(s, _, n)| s.effect == Effect::Block && !self.cleared.contains(n))
+            .map(|(_, left, _)| left - travelled);
         if let Some(left) = wall {
-            self.drive((left - TINY_W) * SUB - self.at.x);
+            self.drive((left - width) * SUB - self.at.x);
         }
     }
 
@@ -318,8 +513,8 @@ impl World {
         if self.next_throw == 0 {
             self.next_throw = THROW.0 + self.rng.below(THROW.1);
             self.snowball = Some(Snowball {
-                x: self.at.x.div_euclid(SUB) + TINY_W / 2,
-                y: self.at.y.div_euclid(SUB) + TINY_H / 2,
+                x: self.at.x.div_euclid(SUB) + self.body().0 / 2,
+                y: self.at.y.div_euclid(SUB) + self.body().1 / 2,
                 age: 0,
             });
         }
@@ -334,8 +529,13 @@ impl World {
                 self.jumping = false;
                 self.grounded = false;
             }
-            Effect::Shove => self.slide_back(SHOVE),
+            Effect::Shove => {
+                // The bigger you are, the less an animal moves you.
+                self.slide_back((SHOVE.0 * SIZES[self.size].shoved as u32 / 4, SHOVE.1));
+                self.spill();
+            }
             Effect::Knock => {
+                self.spill();
                 self.slide_back(KNOCK);
                 // Knocked off whatever you were doing.
                 self.rise = self.rise.min(0);
@@ -415,6 +615,9 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const TINY_W: i64 = SIZES[0].w;
+    const TINY_H: i64 = SIZES[0].h;
     use crate::rng::Rng;
     use crate::hazards::CLEARANCE;
     use crate::vehicles::Entry;
@@ -533,11 +736,135 @@ mod tests {
     /// tractor just where the first road hazard of kind `what` is.
     fn meeting(what: Road, y: i64) -> World {
         let mut w = World::with_hazards(Parade { entries: Vec::new(), length: 20_000 }, 5);
-        let (_, left) = hazards::road(5, 0, 20_000, 1).find(|(s, _)| s.what == what).unwrap();
+        let (_, left, _) = hazards::road(5, 0, 20_000, 1).find(|(s, ..)| s.what == what).unwrap();
         put(&mut w, left, y);
         w.grounded = y == 0;
         w.tick(IDLE);
         w
+    }
+
+    const DOWN: Stick = Stick { down: true, ..IDLE };
+
+    #[test]
+    fn coins_buy_size_and_a_hit_spills_them() {
+        let mut w = single(0);
+        put(&mut w, -50, 0);
+        for _ in 0..SIZES[1].coins {
+            w.take(What::Coin);
+        }
+        w.tick(IDLE);
+        assert_eq!((w.size, w.pounds), (1, SIZES[1].coins * COIN_POUNDS));
+        w.suffer(Effect::Knock);
+        w.tick(IDLE);
+        assert_eq!((w.size, w.coins), (0, SIZES[1].coins - SPILT));
+    }
+
+    #[test]
+    fn a_hit_takes_the_latest_part_before_any_coins() {
+        let mut w = single(0);
+        w.coins = 20;
+        w.take(What::Lights);
+        w.take(What::Horn);
+        w.suffer(Effect::Shove);
+        assert_eq!((w.worn.clone(), w.coins), (vec![What::Lights], 20));
+    }
+
+    #[test]
+    fn you_grow_only_where_there_is_room() {
+        // Under the bale trailer, which a small tractor cannot be.
+        let mut w = single(3);
+        put(&mut w, 24, 0);
+        w.coins = SIZES[1].coins;
+        w.tick(IDLE);
+        assert_eq!(w.size, 0);
+        put(&mut w, -50, 0);
+        w.tick(IDLE);
+        assert_eq!(w.size, 1);
+    }
+
+    #[test]
+    fn only_the_tiny_tractor_gets_under_everything() {
+        let under = |size: usize, kind: usize| {
+            let mut w = single(kind);
+            w.size = size;
+            w.coins = SIZES[size].coins;
+            for _ in 0..220 {
+                w.tick(RIGHT);
+            }
+            w.at.x / SUB > 100
+        };
+        for kind in 0..KINDS.len() {
+            assert!(under(0, kind), "{kind}");
+            assert!(!under(3, kind), "{kind}");
+        }
+    }
+
+    #[test]
+    fn every_size_can_get_from_the_back_to_the_front() {
+        for size in 0..SIZES.len() {
+            let mut w = World::new(Parade::new(1987, 100));
+            w.coins = SIZES[size].coins;
+            w.size = size;
+            let mut rng = Rng::new(5);
+            let (mut stick, mut best, mut since, mut backing) = (RIGHT, 0, 0, 0);
+            for t in 0..600_000 {
+                // Drive on, hopping at odd moments; now and then reverse out of
+                // a dead end, sometimes a long way.
+                if t % 20 == 0 {
+                    if backing == 0 && rng.below(30) == 0 {
+                        backing = 1 + rng.below(12);
+                    }
+                    let back = backing > 0;
+                    backing = backing.saturating_sub(1);
+                    stick = Stick { right: !back, left: back, fire: rng.below(3) > 0, ..IDLE };
+                }
+                w.tick(stick);
+                since += 1;
+                if w.at.x > best {
+                    (best, since) = (w.at.x, 0);
+                }
+                assert!(since < 100_000, "size {size} is stuck at {}", best / SUB);
+                if best / SUB >= w.parade.length {
+                    break;
+                }
+            }
+            assert!(best / SUB >= w.parade.length, "size {size}");
+        }
+    }
+
+    #[test]
+    fn the_horn_clears_the_road_ahead() {
+        let mut w = World::with_hazards(Parade { entries: Vec::new(), length: 20_000 }, 5);
+        let (_, left, n) = hazards::road(5, 0, 20_000, 0).find(|(s, ..)| s.what == Road::Marshal).unwrap();
+        put(&mut w, left - 100, 0);
+        w.take(What::Horn);
+        w.tick(DOWN);
+        assert!(w.cleared.contains(&n));
+        assert_eq!(w.blasts, BLASTS - 1);
+        for _ in 0..120 {
+            w.tick(RIGHT);
+        }
+        assert!(w.at.x / SUB > left - w.travelled());
+    }
+
+    #[test]
+    fn santas_boost_is_fast_and_safe() {
+        let mut w = meeting(Road::Sheep, 0);
+        w.take(What::SantaHat);
+        let x = w.at.x;
+        w.tick(RIGHT);
+        assert_eq!(w.at.x - x, BOOSTED);
+        assert_eq!(w.sliding, 0);
+    }
+
+    #[test]
+    fn full_lights_rain_coins_that_reach_you() {
+        let mut w = World::with_hazards(Parade { entries: Vec::new(), length: 20_000 }, 5);
+        w.take(What::Star);
+        for _ in 0..LIT + 100 {
+            w.tick(IDLE);
+        }
+        assert!(w.coins > 30 && w.rain.is_empty(), "{}", w.coins);
     }
 
     #[test]
@@ -572,7 +899,7 @@ mod tests {
     fn a_marshal_cannot_be_jumped_but_can_be_passed_from_a_vehicle() {
         let run = |from_road: bool| {
             let mut w = World::with_hazards(Parade { entries: Vec::new(), length: 20_000 }, 5);
-            let (_, left) = hazards::road(5, 0, 20_000, 0).find(|(s, _)| s.what == Road::Marshal).unwrap();
+            let (_, left, _) = hazards::road(5, 0, 20_000, 0).find(|(s, ..)| s.what == Road::Marshal).unwrap();
             put(&mut w, left - 30, 0);
             w.from_road = from_road;
             if !from_road {

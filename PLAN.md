@@ -223,15 +223,21 @@ Shared modules are in `src/`, copied from Boogaloo-la-Puce (`GAME_PLAN.md` §2, 
 - Stage 4 play-test: "scrolls well". Changed: bridges and rakes dropped; the branch is now a
   street lamp; thicker, paler smoke; ground hazards push further back; marshals cannot be
   jumped. Re-check: "great".
+- Stage 5: coins (they buy size at 15, 40 and 75), stolen lights, horn (three blasts, Down)
+  and tree, Santa boost and full lights, and pounds raised (£5 a coin, £10 a prize, £2 a
+  vehicle passed). A shove or knock costs the latest part, or else five coins. Marshals can
+  be cleared by the horn. All sizes can reach the front (tested). The proposed twists
+  (buckets, carol chain, cheer meter) are not built. Not yet play-tested.
 
 ---
 
 ## 7. Where to pick up
 
-Stages 0–4 are done and play-tested. **Next: stage 5, collecting and upgrades** (wait for the
-user's go-ahead).
+Stages 0–4 are play-tested; stage 5 awaits the user's play-test. **Next: stage 6, game
+flow** (wait for the user's go-ahead).
 
-- Setbacks do not yet drop an upgrade; add that with upgrades in stage 5.
+- Lights-worn and time-to-spare bonuses belong with the finish in stage 6.
+- Sizes are in `SIZES` in `items.rs`; laying out of coins and prizes is `items::lay`.
 - Tuning knobs: constants at the top of `world.rs`, and `ROAD`, `STRETCH` in `hazards.rs`.
 - Still to come: the lit combine at the front, the finish at the farm entrance and the clock
   (stage 6), and sound (stage 8; `sound.rs`, `music.rs`, `particles.rs`, `glow.rs` and

@@ -1,9 +1,11 @@
 //! Drawing the parade: paintwork, turning wheels, fairy lights, beacons,
 //! exhaust and decorations. Everything moves.
 
+use crate::items::What;
 use crate::palette::{self, PAINT, Ramp};
 use crate::vehicles::{Entry, GREEN, HITCH, KINDS, Kind, Material, Prop, Wheel};
 use crate::video::{Frame, Rgb, WIDTH, rgb};
+use crate::world::World;
 
 pub const BULBS: [Rgb; 5] = [
     rgb(255, 80, 80),
@@ -140,16 +142,27 @@ pub fn wheels(f: &mut Frame, e: &Entry, left: i32, ground: i32, ticks: u64) {
     }
 }
 
-/// Your tiny tractor, its back at `left` and its wheels standing on `ground`.
+/// Your tractor, its back at `left` and its wheels standing on `ground`.
 /// `turned` is how far it has rolled along the road.
-pub fn player(f: &mut Frame, left: i32, ground: i32, turned: i64, ticks: u64) {
+pub fn player(f: &mut Frame, left: i32, ground: i32, world: &World, turned: i64, ticks: u64) {
     let gold = Ramp { top: rgb(255, 245, 170), bottom: rgb(255, 140, 0) };
-    // A soft light around it, so that something so small stands out.
-    for y in -20..=2 {
-        for x in -14..=14 {
-            let d = ((x * x) as f32 / 196.0 + ((y + 8) * (y + 8)) as f32 / 121.0).sqrt();
+    let (w, h) = world.body();
+    let (w, h) = (w as i32, h as i32);
+    // Shapes are laid out for the tiny one, 18 by 13, and stretched.
+    let across = |n: i32| (n * w + 9) / 18;
+    let up = |n: i32| (n * h + 6) / 13;
+    let block = |f: &mut Frame, x: i32, high: i32, wide: i32, tall: i32, c: Rgb| {
+        f.rect(left + across(x), ground - up(high), across(x + wide) - across(x), up(high) - up(high - tall), c);
+    };
+    // A soft light around it, so that you stand out; bright while boosted.
+    let strength = if world.boost > 0 { 0.7 } else { 0.35 };
+    let glow = if world.boost > 0 { rgb(255, 90, 90) } else { rgb(255, 220, 130) };
+    let (rx, ry) = (w / 2 + 5, h / 2 + 5);
+    for y in -ry..=ry {
+        for x in -rx..=rx {
+            let d = ((x * x) as f32 / (rx * rx) as f32 + (y * y) as f32 / (ry * ry) as f32).sqrt();
             if d < 1.0 {
-                f.blend(left + 9 + x, ground + y, rgb(255, 220, 130), (1.0 - d) * 0.35);
+                f.blend(left + w / 2 + x, ground - h / 2 + y, glow, (1.0 - d) * strength);
             }
         }
     }
@@ -157,28 +170,48 @@ pub fn player(f: &mut Frame, left: i32, ground: i32, turned: i64, ticks: u64) {
     if ticks < 300 {
         let bob = i32::from(ticks % 30 < 15);
         for row in 0..5 {
-            f.rect(left + 5 + row, ground - 24 + row + bob, 9 - row * 2, 1, rgb(255, 240, 120));
+            f.rect(left + 5 + row, ground - h - 11 + row + bob, 9 - row * 2, 1, rgb(255, 240, 120));
         }
     }
     // Cab frame and driver.
-    f.rect(left + 3, ground - 13, 8, 1, rgb(230, 230, 245));
-    f.rect(left + 3, ground - 12, 1, 6, rgb(200, 200, 215));
-    f.rect(left + 10, ground - 12, 1, 6, rgb(200, 200, 215));
-    f.rect(left + 5, ground - 11, 4, 4, rgb(240, 180, 140));
-    f.rect(left + 5, ground - 12, 4, 2, rgb(230, 30, 50));
-    f.put(left + 8, ground - 10, rgb(30, 20, 30));
+    block(f, 3, 13, 8, 1, rgb(230, 230, 245));
+    block(f, 3, 12, 1, 6, rgb(200, 200, 215));
+    block(f, 10, 12, 1, 6, rgb(200, 200, 215));
+    block(f, 5, 11, 4, 4, rgb(240, 180, 140));
+    block(f, 5, 12, 4, 2, rgb(230, 30, 50));
+    block(f, 8, 10, 1, 1, rgb(30, 20, 30));
     // Body, bonnet and exhaust.
-    body(f, left + 1, ground - 7, 16, 4, gold);
-    body(f, left + 10, ground - 9, 7, 3, gold);
-    f.rect(left + 13, ground - 12, 1, 3, rgb(150, 150, 165));
-    wheel(f, left + 5, ground, Wheel { x: 0, r: 4 }, turned, CREAM);
-    wheel(f, left + 14, ground, Wheel { x: 0, r: 3 }, turned, CREAM);
+    body(f, left + across(1), ground - up(7), across(16), up(4), gold);
+    body(f, left + across(10), ground - up(9), across(7), up(3), gold);
+    block(f, 13, 12, 1, 3, rgb(150, 150, 165));
+    wheel(f, left + across(5), ground, Wheel { x: 0, r: up(4) }, turned, CREAM);
+    wheel(f, left + across(14), ground, Wheel { x: 0, r: up(3) }, turned, CREAM);
     // A headlamp, and one flashing light so that you can be found.
-    f.put(left + 17, ground - 7, rgb(255, 255, 210));
+    let lamp = ground - up(7);
+    f.put(left + w - 1, lamp, rgb(255, 255, 210));
     for n in 1..7 {
-        f.add(left + 17 + n, ground - 7, rgb(60 - n as u8 * 8, 55 - n as u8 * 8, 30 - n as u8 * 4));
+        f.add(left + w - 1 + n, lamp, rgb(60 - n as u8 * 8, 55 - n as u8 * 8, 30 - n as u8 * 4));
     }
-    bulb(f, left + 7, ground - 14, 1, ticks);
+    bulb(f, left + across(7), ground - h - 1, 1, ticks);
+    // What you have stolen.
+    if world.worn.contains(&What::Lights) || world.lit > 0 {
+        for n in 0..w / 3 {
+            bulb(f, left + 2 + n * 3, ground - up(7) - 1, n, ticks);
+            bulb(f, left + 2 + n * 3, ground - up(3), n + 2, ticks);
+        }
+    }
+    if world.worn.contains(&What::Horn) {
+        let (x, y) = (left + across(10), ground - h - 2);
+        f.rect(x, y, 5, 2, rgb(210, 215, 230));
+        f.rect(x + 5, y - 1, 2, 4, rgb(240, 245, 255));
+    }
+    if world.worn.contains(&What::Tree) {
+        let x = left + across(2);
+        for row in 0..7 {
+            f.rect(x - row / 2, ground - up(7) - 8 + row, row / 2 * 2 + 1, 1, rgb(30, 150, 70));
+        }
+        bulb(f, x, ground - up(7) - 9, 3, ticks);
+    }
 }
 
 /// Draw one vehicle with its back at screen column `left`.

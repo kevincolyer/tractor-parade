@@ -462,6 +462,9 @@ Z
 ........
 ";
 
+/// The pound sign, which is outside the table.
+const POUND: [u8; 8] = [0x1C, 0x36, 0x30, 0x7C, 0x30, 0x30, 0x7E, 0x00];
+
 pub struct Font {
     glyphs: [[u8; 8]; 128],
 }
@@ -491,6 +494,9 @@ impl Font {
     }
 
     pub fn glyph(&self, c: char) -> &[u8; 8] {
+        if c == '£' {
+            return &POUND;
+        }
         let i = c as usize;
         if i < 128 { &self.glyphs[i] } else { &self.glyphs[b'?' as usize] }
     }

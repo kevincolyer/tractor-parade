@@ -7,6 +7,8 @@ mod game;
 mod hazard_art;
 mod hazards;
 mod input;
+mod item_art;
+mod items;
 mod palette;
 mod render;
 mod rng;

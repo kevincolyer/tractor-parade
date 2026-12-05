@@ -70,7 +70,7 @@ fn stretch(seed: u64, n: i64) -> (usize, i64) {
 }
 
 /// Road hazards with any part between road positions `from` and `to`.
-pub fn road(seed: u64, from: i64, to: i64, ticks: u64) -> impl Iterator<Item = (&'static Spec, i64)> {
+pub fn road(seed: u64, from: i64, to: i64, ticks: u64) -> impl Iterator<Item = (&'static Spec, i64, i64)> {
     let first = (from.div_euclid(STRETCH) - 1).max(0);
     (first..=to.div_euclid(STRETCH) + 1).filter_map(move |n| {
         let (which, mut x) = stretch(seed, n);
@@ -83,7 +83,7 @@ pub fn road(seed: u64, from: i64, to: i64, ticks: u64) -> impl Iterator<Item = (
             let step = (ticks / 2) as i64 % (DOG_RUN * 4);
             x += (step - DOG_RUN * 2).abs() - DOG_RUN;
         }
-        (x + spec.w > from && x < to).then_some((spec, x))
+        (x + spec.w > from && x < to).then_some((spec, x, n))
     })
 }
 
@@ -140,7 +140,7 @@ mod tests {
     #[test]
     fn the_start_is_clear_and_every_road_hazard_turns_up() {
         assert!(road(1, -400, CLEAR_UNTIL, 0).next().is_none());
-        let all: Vec<_> = road(1, 0, 12_000, 0).map(|(s, _)| s.what).collect();
+        let all: Vec<_> = road(1, 0, 12_000, 0).map(|(s, ..)| s.what).collect();
         for s in &ROAD {
             assert!(all.contains(&s.what), "{:?}", s.what);
         }
