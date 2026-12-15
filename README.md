@@ -4,6 +4,8 @@ A night-time dash to the front of the Christmas tractor parade, for the desktop
 and the browser. Drive, jump and climb your way past before it reaches the farm,
 raising all you can for charity.
 
+**[Play it in your browser](https://kevincolyer.github.io/tractor-parade/)**
+
 | Key | Does |
 |---|---|
 | ← → | Drive |
@@ -27,6 +29,8 @@ To rebuild it after changing the game:
 
     rustup target add wasm32-unknown-unknown   # once
     ./build-web.sh
+
+Pushing a changed `web/` to GitHub publishes it.
 
 ## Licence
 

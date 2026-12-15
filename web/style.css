@@ -54,6 +54,8 @@ footer {
 h1 { margin: 0; font-size: 1rem; color: var(--lamp); }
 footer p { margin: 0; flex: 1; }
 
+a { color: inherit; }
+
 kbd {
   margin-left: 0.6em;
   padding: 0.05em 0.45em;
