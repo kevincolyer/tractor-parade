@@ -297,3 +297,4 @@ take patterns and timing from world positions, never screen columns.
 
 - `cargo run --release`, `cargo test`
 - `tractor-parade --shot TICKS out.ppm [right@A-B] [fire@A-B]`
+- `./build-web.sh` rebuilds the browser game; `web/` is then the whole site, ready to upload

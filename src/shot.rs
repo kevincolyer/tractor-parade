@@ -1,7 +1,7 @@
 //! `--shot TICKS FILE.ppm [KEY@TICK[-TICK] ...]`: run headless with scripted
 //! input and save the frame, for testing.
 
-use winit::keyboard::KeyCode;
+use crate::keys::KeyCode;
 
 use crate::game::Game;
 use crate::input::Input;

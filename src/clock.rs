@@ -11,6 +11,14 @@ const SNAP: Duration = Duration::from_micros(1500);
 /// Most ticks that can be owed after a stall (window drag, suspend).
 const MAX_BACKLOG: u32 = 10;
 
+/// The time since the start of 1970, in UTC.
+pub fn since_1970() -> Duration {
+    #[cfg(target_arch = "wasm32")]
+    return Duration::from_secs_f64(crate::web::now_ms() / 1000.0);
+    #[cfg(not(target_arch = "wasm32"))]
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default()
+}
+
 #[derive(Default)]
 pub struct Clock {
     acc: Duration,
@@ -39,6 +47,7 @@ impl Clock {
     }
 
     /// Time left until the next tick is due.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn until_next(&self) -> Duration {
         TICK.saturating_sub(self.acc)
     }

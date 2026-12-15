@@ -1,11 +1,13 @@
 //! Sound: effects and music written as register writes to an emulated MOS 6581
-//! SID (reSID), which runs in the audio callback.
+//! SID (reSID), which runs in the audio callback (in a browser, in `web/audio.js`).
 //!
 //! Voice 0 plays the bassline, voice 1 the carols and voice 2 the effects. The
 //! few big sounds borrow the carol's voice too.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Arc, Mutex};
 
+#[cfg(not(target_arch = "wasm32"))]
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use resid::{ChipModel, SamplingMethod, Sid};
 
@@ -259,27 +261,27 @@ impl Player {
 }
 
 /// A SID chip and the clock arithmetic to take samples from it.
-struct Chip {
+pub struct Chip {
     sid: Sid,
     carry: f64,
     cycles_per_sample: f64,
 }
 
 impl Chip {
-    fn new(rate: u32) -> Self {
+    pub fn new(rate: u32) -> Self {
         let mut sid = Sid::new(ChipModel::Mos6581);
         sid.set_sampling_parameters(SamplingMethod::Fast, SID_CLOCK, rate);
         Self { sid, carry: 0.0, cycles_per_sample: SID_CLOCK as f64 / rate as f64 }
     }
 
-    fn write(&mut self, writes: impl IntoIterator<Item = (u8, u8)>) {
+    pub fn write(&mut self, writes: impl IntoIterator<Item = (u8, u8)>) {
         for (r, v) in writes {
             self.sid.write(r, v);
         }
     }
 
     /// Fill `buf` with the next samples.
-    fn sample(&mut self, buf: &mut [i16]) {
+    pub fn sample(&mut self, buf: &mut [i16]) {
         let want = buf.len();
         self.carry += want as f64 * self.cycles_per_sample;
         let mut delta = self.carry as u32;
@@ -295,11 +297,13 @@ impl Chip {
 }
 
 /// Owns the audio stream; the SID itself lives in the audio callback.
+#[cfg(not(target_arch = "wasm32"))]
 pub struct Audio {
     _stream: Option<cpal::Stream>,
     writes: Arc<Mutex<Writes>>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Audio {
     pub fn new() -> Self {
         let writes: Arc<Mutex<Writes>> = Arc::default();

@@ -4,8 +4,9 @@
 
 use std::collections::HashSet;
 
+#[cfg(not(target_arch = "wasm32"))]
 use gilrs::{Axis, Button, EventType, Gilrs};
-use winit::keyboard::KeyCode;
+use crate::keys::KeyCode;
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct Stick {
@@ -31,6 +32,7 @@ pub struct Input {
     pressed: HashSet<KeyCode>,
     /// This tick's presses in order, for typing.
     typed: Vec<KeyCode>,
+    #[cfg(not(target_arch = "wasm32"))]
     gilrs: Option<Gilrs>,
     /// All connected gamepads merged.
     pad: Stick,
@@ -65,6 +67,7 @@ const KEYS: [(KeyCode, Control); 11] = [
 
 impl Input {
     /// Keyboard and any connected gamepads.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn new() -> Self {
         let gilrs = Gilrs::new()
             .map_err(|e| eprintln!("gamepads disabled: {e}"))
@@ -81,6 +84,7 @@ impl Input {
             held: HashSet::new(),
             pressed: HashSet::new(),
             typed: Vec::new(),
+            #[cfg(not(target_arch = "wasm32"))]
             gilrs: None,
             pad: Stick::default(),
             pad_start: false,
@@ -159,6 +163,18 @@ impl Input {
         self.pad_guide = false;
     }
 
+    /// What the page found the gamepads doing: what is held, and the Start,
+    /// Select, main and west buttons if just pressed.
+    #[cfg(target_arch = "wasm32")]
+    pub fn set_pad(&mut self, held: Stick, [start, back, fire, guide]: [bool; 4]) {
+        self.pad = held;
+        self.pad_start |= start;
+        self.pad_back |= back;
+        self.pad_fire |= fire;
+        self.pad_guide |= guide;
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn poll_gamepads(&mut self) {
         let Some(g) = &mut self.gilrs else { return };
         while let Some(e) = g.next_event() {

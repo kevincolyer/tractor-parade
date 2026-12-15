@@ -265,9 +265,13 @@ impl Frame {
             let mid = &self.mid[sy * MID_W..(sy + 1) * MID_W];
             let row = (oy + y) * ow + ox;
             let near: [&[Rgb]; NEAR] = std::array::from_fn(|n| &self.near[n][sy * WIDTH..(sy + 1) * WIDTH]);
+            // Most rows of most of these layers are empty; skip them.
+            let busy: Vec<usize> =
+                (0..NEAR).rev().filter(|&n| near[n].iter().any(|&c| c != CLEAR)).collect();
             for (i, (d, &(x, mx))) in out[row..row + dw].iter_mut().zip(&xmap).enumerate() {
-                let nearest = (0..NEAR)
-                    .rev()
+                let nearest = busy
+                    .iter()
+                    .copied()
                     .filter(|&n| n > 0 || !self.tyre[sy * WIDTH + x])
                     .map(|n| near[n][near_maps[n][i]])
                     .find(|&c| c != CLEAR);

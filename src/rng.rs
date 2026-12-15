@@ -11,10 +11,7 @@ impl Rng {
     }
 
     pub fn seeded_from_time() -> Self {
-        let t = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos() as u64)
-            .unwrap_or(0x9E37_79B9_7F4A_7C15);
+        let t = crate::clock::since_1970().as_nanos() as u64;
         Self::new(t ^ 0x2545_F491_4F6C_DD1D)
     }
 

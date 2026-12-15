@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tractor Parade</title>
+<meta name="description" content="A night-time dash to the front of the Christmas tractor parade. Play in your browser.">
+<meta name="theme-color" content="#0a0a1c">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="game.js"></script>
+</head>
+<body>
+<main id="stage">
+  <canvas id="screen" role="img" aria-label="Tractor Parade, an arcade game"></canvas>
+  <p id="message">Loading…</p>
+  <noscript><p>Tractor Parade needs JavaScript.</p></noscript>
+  <div id="touch">
+    <button data-key="ArrowLeft" aria-label="Back">◀</button>
+    <button data-key="ArrowRight" aria-label="Forward">▶</button>
+    <button data-key="ArrowDown" class="apart">Horn</button>
+    <button data-key="Enter">Jump</button>
+  </div>
+</main>
+<footer>
+  <h1>Tractor Parade</h1>
+  <p><kbd>←</kbd> <kbd>→</kbd> drive <kbd>Space</kbd> jump <kbd>↓</kbd> horn <kbd>P</kbd> pause <kbd>M</kbd> mute <kbd>Esc</kbd> title</p>
+  <button id="fullscreen">Full screen</button>
+</footer>
+</body>
+</html>

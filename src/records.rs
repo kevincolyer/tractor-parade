@@ -1,5 +1,7 @@
-//! The top ten sums raised, kept as plain text in the user's data directory.
+//! The top ten sums raised, kept as plain text in the user's data directory, or by
+//! the browser.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
 /// Rows in the table, and the longest name in it.
@@ -17,24 +19,35 @@ pub struct Records {
     /// Most raised first.
     pub scores: Vec<Score>,
     /// Where to save; `None` keeps them in memory only.
+    #[cfg(not(target_arch = "wasm32"))]
     path: Option<PathBuf>,
 }
 
 impl Records {
     /// Nothing recorded, and nothing saved: for tests and screenshots.
     pub fn in_memory() -> Self {
-        Self { scores: Vec::new(), path: None }
+        Self {
+            scores: Vec::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            path: None,
+        }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn load() -> Self {
         Self::load_from(dirs::data_dir().map(|d| d.join("tractor-parade").join("records.txt")))
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn load_from(path: Option<PathBuf>) -> Self {
         let text = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok());
-        let mut records = Self { scores: Vec::new(), path };
-        // Lines that make no sense are skipped.
-        for line in text.unwrap_or_default().lines() {
+        Self { path, ..Self::parse(&text.unwrap_or_default()) }
+    }
+
+    /// Read saved text; lines that make no sense are skipped.
+    pub fn parse(text: &str) -> Self {
+        let mut records = Self::in_memory();
+        for line in text.lines() {
             if let Some((pounds, name)) = line.split_once('\t')
                 && let Ok(pounds) = pounds.parse()
             {
@@ -60,10 +73,20 @@ impl Records {
         }
     }
 
+    fn text(&self) -> String {
+        self.scores.iter().map(|s| format!("{}\t{}\n", s.pounds, s.name)).collect()
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn save(&self) {
+        crate::web::save(&self.text());
+    }
+
     /// Write to a temporary file first, so a failure cannot lose old records.
+    #[cfg(not(target_arch = "wasm32"))]
     fn save(&self) {
         let Some(path) = &self.path else { return };
-        let text: String = self.scores.iter().map(|s| format!("{}\t{}\n", s.pounds, s.name)).collect();
+        let text = self.text();
         let write = || -> std::io::Result<()> {
             if let Some(dir) = path.parent() {
                 std::fs::create_dir_all(dir)?;

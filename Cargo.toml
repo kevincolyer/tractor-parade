@@ -2,14 +2,26 @@
 name = "tractor-parade"
 version = "0.1.0"
 edition = "2024"
+license = "GPL-3.0-or-later"
 
 [dependencies]
+resid-rs = "1.1"
+
+# In a browser, the page does these jobs (`web/`).
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 cpal = "0.18"
 dirs = "7"
 gilrs = "0.11.2"
-resid-rs = "1.1"
 softbuffer = "0.4.8"
 winit = "0.30.13"
+
+# The browser build, made by `build-web.sh`.
+[profile.web]
+inherits = "release"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
 
 # Unoptimised drawing is slow enough to stutter fullscreen.
 [profile.dev]

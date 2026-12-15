@@ -1,6 +1,6 @@
 //! Game flow: title, the three years, the finish and the high scores.
 
-use winit::keyboard::KeyCode;
+use crate::keys::KeyCode;
 
 use crate::demo::Bot;
 use crate::input::Input;

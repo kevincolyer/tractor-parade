@@ -24,8 +24,7 @@ pub const YEARS: [Year; 3] = [
 
 /// The calendar year it is now, so that the last parade is always this year's.
 pub fn current_year() -> u32 {
-    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-    year_of(since.map_or(0, |d| d.as_secs()))
+    year_of(crate::clock::since_1970().as_secs())
 }
 
 /// The year, in UTC, `secs` after the start of 1970.
