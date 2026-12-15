@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Drawing the parade: paintwork, turning wheels, fairy lights, beacons,
 //! exhaust and decorations. Everything moves.
 

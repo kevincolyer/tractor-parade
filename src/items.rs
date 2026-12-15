@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! What there is to collect, and where it is. Pure.
 
 use crate::hazards;

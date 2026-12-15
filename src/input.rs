@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Keyboard and gamepad input, folded into one virtual joystick plus command keys.
 
 #![allow(dead_code)] // some commands are first used by later stages

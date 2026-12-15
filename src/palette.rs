@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Colour ramps (top-to-bottom gradients) and shading helpers.
 
 #![allow(dead_code)] // some helpers are first used by later stages

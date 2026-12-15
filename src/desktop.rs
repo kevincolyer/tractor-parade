@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The game in a desktop window.
 
 use std::num::NonZeroU32;

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The 384×216 true-colour framebuffer and its scaling to the window.
 
 #![allow(dead_code)] // some drawing calls are first used by later stages

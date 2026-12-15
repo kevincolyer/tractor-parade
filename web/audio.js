@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The sound thread: a SID of its own, fed with the game's register writes.
 
 const TICK = 1 / 60;

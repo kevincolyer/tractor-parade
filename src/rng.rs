@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! A small seeded random number generator (xorshift64*), so runs can be repeated.
 
 #![allow(dead_code)] // some helpers are first used by later stages

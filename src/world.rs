@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The simulation: your tractor among the vehicles. Pure and deterministic.
 //!
 //! Positions are in the parade's own frame, in 1/SUB of a pixel: `x` towards

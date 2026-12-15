@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Sound: effects and music written as register writes to an emulated MOS 6581
 //! SID (reSID), which runs in the audio callback (in a browser, in `web/audio.js`).
 //!

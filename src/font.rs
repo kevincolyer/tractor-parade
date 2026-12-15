@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! A C64-flavoured 8×8 text font, drawn from scratch for this game.
 
 const GLYPHS: &str = r"

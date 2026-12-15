@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The game in a browser: the functions the page (`web/game.js`) and its sound
 //! thread (`web/audio.js`) call, and the ones they provide.
 //!

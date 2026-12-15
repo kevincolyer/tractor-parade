@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The fixed 60 Hz logic clock: turns frame times into whole ticks.
 
 use std::time::Duration;

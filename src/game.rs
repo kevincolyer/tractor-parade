@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Game flow: title, the three years, the finish and the high scores.
 
 use crate::keys::KeyCode;

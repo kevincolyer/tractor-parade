@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Drawing coins, parts, power-ups and the horn's blast.
 
 use crate::items::What;

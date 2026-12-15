@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The spectators. Those along the bottom stand with their backs to us; those
 //! across the road, by the houses, face us.
 

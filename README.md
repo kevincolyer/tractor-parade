@@ -34,6 +34,14 @@ Pushing a changed `web/` to GitHub publishes it.
 
 ## Licence
 
-GNU General Public License, version 3 or later: see [LICENSE](LICENSE). The sound
-comes from [resid-rs](https://github.com/binaryfields/resid-rs), a port of Dag
-Lem's reSID, under the same licence.
+Copyright © 2026 Kevin Colyer
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version. It comes with no warranty. See [LICENSE](LICENSE).
+
+The sound comes from [resid-rs](https://github.com/binaryfields/resid-rs) by
+Sebastian Jastrzebski, a port of Dag Lem's reSID, under the same licence. The
+notices for everything in the browser game are in
+[web/licences.html](web/licences.html).

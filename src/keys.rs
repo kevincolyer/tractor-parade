@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Key names: winit's own, or in a browser the same names for the keys the game uses.
 
 #[cfg(not(target_arch = "wasm32"))]

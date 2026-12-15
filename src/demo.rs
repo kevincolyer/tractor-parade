@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! A player for the demo. Every few ticks it tries some moves on a copy of the
 //! world and takes whichever gets furthest without mishap.
 

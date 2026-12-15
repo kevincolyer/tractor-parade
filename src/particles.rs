@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Sparks, dust, debris and drops: little things thrown off by what happens in
 //! a cave. They are cosmetic, kept in cave pixels, and drawn between ticks.
 

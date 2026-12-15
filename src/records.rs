@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The top ten sums raised, kept as plain text in the user's data directory, or by
 //! the browser.
 

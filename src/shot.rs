@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! `--shot TICKS FILE.ppm [KEY@TICK[-TICK] ...]`: run headless with scripted
 //! input and save the frame, for testing.
 

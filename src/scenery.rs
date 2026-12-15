@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Lancashire behind the parade: moorland, stone terraces and local landmarks,
 //! all drawn on the sliding middle layer.
 

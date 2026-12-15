@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Drawing the hazards. Road things go on a sliding layer, so they use only
 //! solid pixels: blending there would not see the vehicles behind.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! A small pattern player for the music, writing SID registers. Each part is
 //! written out below, one word per step: a note such as `E2` or `F#4` starts
 //! it, `-` holds it and `.` lets it die away.

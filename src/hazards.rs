@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! What can go wrong: where each hazard is and what it does. Pure.
 //!
 //! Road hazards stand on the road, so in the parade's frame they drift towards

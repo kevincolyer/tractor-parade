@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Kevin Colyer
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The parade's vehicles. Each is a list of boxes and wheels, so what is drawn
 //! is also what will be solid when the player climbs and drives underneath.
 //!
