@@ -53,7 +53,7 @@ footer {
 
 h1 { margin: 0; font-size: 1rem; color: var(--lamp); }
 footer p { margin: 0; flex: 1; }
-footer .legal { flex: none; font-size: 0.85rem; }
+footer .legal { flex: 0 1 auto; font-size: 0.85rem; }
 
 a { color: inherit; }
 
@@ -102,6 +102,7 @@ button:focus-visible { outline: 2px solid var(--lamp); }
   }
   #touch .apart { margin-left: auto; }
   footer p:not(.legal) { display: none; }
+  footer .legal { order: 1; flex-basis: 100%; }
   footer { justify-content: space-between; }
 }
 
